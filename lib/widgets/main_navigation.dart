@@ -79,7 +79,9 @@ class MainNavigationState extends State<MainNavigation>
         body: IndexedStack(index: _currentIndex, children: _screens),
         extendBody: true,
         bottomNavigationBar: Container(
-          margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          margin: EdgeInsets.fromLTRB(
+            16, 0, 16, MediaQuery.of(context).padding.bottom + 12,
+          ),
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF1E293B) : Colors.white,
             borderRadius: BorderRadius.circular(28),

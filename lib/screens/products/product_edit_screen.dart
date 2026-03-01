@@ -75,11 +75,6 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
   Future<void> _loadDefaultCategory() async {
     final categoryProvider = context.read<CategoryProvider>();
     await categoryProvider.loadCategories();
-    if (categoryProvider.categories.isNotEmpty) {
-      setState(() {
-        _selectedCategoryId = categoryProvider.categories.first.id;
-      });
-    }
     final brandProvider = context.read<BrandProvider>();
     await brandProvider.loadBrands();
   }

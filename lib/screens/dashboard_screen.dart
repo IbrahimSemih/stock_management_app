@@ -469,13 +469,7 @@ class DashboardScreen extends StatelessWidget {
               title: context.tr('add_product'),
               subtitle: context.tr('add_first_product'),
               color: AppConstants.primaryColor,
-              onTap: () {
-                Navigator.pushNamed(
-                  context,
-                  AppConstants.routeProductEdit,
-                  arguments: {'productId': null},
-                );
-              },
+              onTap: () => _navigateToAddProduct(context),
             ),
             PremiumActionCard(
               icon: AppIcons.stockIn,
@@ -530,13 +524,7 @@ class DashboardScreen extends StatelessWidget {
         title: context.tr('no_products'),
         subtitle: context.tr('add_first_product'),
         actionText: context.tr('add_product'),
-        onAction: () {
-          Navigator.pushNamed(
-            context,
-            AppConstants.routeProductEdit,
-            arguments: {'productId': null},
-          );
-        },
+        onAction: () => _navigateToAddProduct(context),
       );
     }
 
@@ -885,6 +873,38 @@ class DashboardScreen extends StatelessWidget {
           );
         }),
       ],
+    );
+  }
+
+  void _navigateToAddProduct(BuildContext context) {
+    final categories = context.read<CategoryProvider>().categories;
+    if (categories.isEmpty) {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(context.tr('create_category_first')),
+          content: Text(context.tr('create_category_first_message')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(context.tr('cancel')),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                Navigator.pushNamed(context, AppConstants.routeCategories);
+              },
+              child: Text(context.tr('go_to_categories')),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    Navigator.pushNamed(
+      context,
+      AppConstants.routeProductEdit,
+      arguments: {'productId': null},
     );
   }
 }

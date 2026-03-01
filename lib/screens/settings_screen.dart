@@ -22,6 +22,11 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  final _themeMenuKey = GlobalKey<PopupMenuButtonState<ThemeMode>>();
+  final _languageMenuKey = GlobalKey<PopupMenuButtonState<String>>();
+  final _currencyMenuKey = GlobalKey<PopupMenuButtonState<Map<String, String>>>();
+  final _lowStockMenuKey = GlobalKey<PopupMenuButtonState<int>>();
+
   @override
   Widget build(BuildContext context) {
     final settingsProvider = context.watch<SettingsProvider>();
@@ -46,7 +51,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   settingsProvider.themeMode,
                   context,
                 ),
-                trailing: _ThemeModeSelector(),
+                trailing: _ThemeModeSelector(menuKey: _themeMenuKey),
+                onTap: () => _themeMenuKey.currentState?.showButtonMenu(),
               ),
               _SettingsTile(
                 icon: Icons.language,
@@ -54,14 +60,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: AppLocalizations.getLanguageName(
                   settingsProvider.locale.languageCode,
                 ),
-                trailing: _LanguageSelector(),
+                trailing: _LanguageSelector(menuKey: _languageMenuKey),
+                onTap: () => _languageMenuKey.currentState?.showButtonMenu(),
               ),
               _SettingsTile(
                 icon: Icons.attach_money,
                 title: context.tr('currency'),
                 subtitle:
                     '${settingsProvider.currencySymbol} (${settingsProvider.currency})',
-                trailing: _CurrencySelector(),
+                trailing: _CurrencySelector(menuKey: _currencyMenuKey),
+                onTap: () => _currencyMenuKey.currentState?.showButtonMenu(),
               ),
             ],
           ),
@@ -88,7 +96,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: context.tr('low_stock_alerts'),
                 subtitle:
                     '${context.tr('low_stock_threshold')}: ${settingsProvider.lowStockThreshold}',
-                trailing: _LowStockThresholdSelector(),
+                trailing: _LowStockThresholdSelector(menuKey: _lowStockMenuKey),
+                onTap: () => _lowStockMenuKey.currentState?.showButtonMenu(),
               ),
             ],
           ),
@@ -437,11 +446,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
 }
 
 class _LanguageSelector extends StatelessWidget {
+  const _LanguageSelector({this.menuKey});
+
+  final GlobalKey<PopupMenuButtonState<String>>? menuKey;
+
   @override
   Widget build(BuildContext context) {
     final settingsProvider = context.watch<SettingsProvider>();
 
     return PopupMenuButton<String>(
+      key: menuKey,
       icon: const Icon(Icons.chevron_right, size: 20),
       onSelected: (String code) {
         settingsProvider.setLocale(Locale(code));
@@ -503,11 +517,16 @@ class _LanguageSelector extends StatelessWidget {
 }
 
 class _CurrencySelector extends StatelessWidget {
+  const _CurrencySelector({this.menuKey});
+
+  final GlobalKey<PopupMenuButtonState<Map<String, String>>>? menuKey;
+
   @override
   Widget build(BuildContext context) {
     final settingsProvider = context.watch<SettingsProvider>();
 
     return PopupMenuButton<Map<String, String>>(
+      key: menuKey,
       icon: const Icon(Icons.chevron_right, size: 20),
       onSelected: (currency) {
         settingsProvider.setCurrency(currency['code']!, currency['symbol']!);
@@ -563,11 +582,16 @@ class _CurrencySelector extends StatelessWidget {
 }
 
 class _LowStockThresholdSelector extends StatelessWidget {
+  const _LowStockThresholdSelector({this.menuKey});
+
+  final GlobalKey<PopupMenuButtonState<int>>? menuKey;
+
   @override
   Widget build(BuildContext context) {
     final settingsProvider = context.watch<SettingsProvider>();
 
     return PopupMenuButton<int>(
+      key: menuKey,
       icon: const Icon(Icons.chevron_right, size: 20),
       onSelected: (value) {
         settingsProvider.setLowStockThreshold(value);
@@ -684,11 +708,16 @@ class _SettingsTile extends StatelessWidget {
 }
 
 class _ThemeModeSelector extends StatelessWidget {
+  const _ThemeModeSelector({this.menuKey});
+
+  final GlobalKey<PopupMenuButtonState<ThemeMode>>? menuKey;
+
   @override
   Widget build(BuildContext context) {
     final settingsProvider = context.watch<SettingsProvider>();
 
     return PopupMenuButton<ThemeMode>(
+      key: menuKey,
       icon: const Icon(Icons.chevron_right, size: 20),
       onSelected: (ThemeMode mode) {
         settingsProvider.setThemeMode(mode);

@@ -5,7 +5,7 @@ description: "SmartStock - A modern, feature-rich inventory management applicati
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
 
-version: 1.0.0+1
+version: 1.0.0+3
 
 environment:
   sdk: ^3.9.2

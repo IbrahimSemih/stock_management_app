@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 import '../providers/product_provider.dart';
+import '../providers/category_provider.dart';
 import '../models/product.dart';
 import '../utils/constants.dart';
 import '../l10n/app_localizations.dart';
@@ -90,6 +91,34 @@ class _BarcodeScanScreenState extends State<BarcodeScanScreen> {
           ElevatedButton(
             onPressed: () {
               Navigator.pop(ctx);
+              final categories = context.read<CategoryProvider>().categories;
+              if (categories.isEmpty) {
+                showDialog(
+                  context: context,
+                  builder: (dialogCtx) => AlertDialog(
+                    title: Text(context.tr('create_category_first')),
+                    content: Text(context.tr('create_category_first_message')),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialogCtx),
+                        child: Text(context.tr('cancel')),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          Navigator.pop(dialogCtx);
+                          Navigator.pop(context);
+                          Navigator.pushNamed(
+                            context,
+                            AppConstants.routeCategories,
+                          );
+                        },
+                        child: Text(context.tr('go_to_categories')),
+                      ),
+                    ],
+                  ),
+                );
+                return;
+              }
               Navigator.pop(context);
               Navigator.pushNamed(
                 context,

@@ -471,13 +471,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                           ? context.tr('add_product')
                           : null,
                       onAction: _searchQuery.isEmpty
-                          ? () {
-                              Navigator.pushNamed(
-                                context,
-                                AppConstants.routeProductEdit,
-                                arguments: {'productId': null},
-                              );
-                            }
+                          ? () => _navigateToAddProduct(context)
                           : null,
                     )
                   : _isGridView
@@ -524,13 +518,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                 child: PremiumFAB(
                   text: context.tr('add_product'),
                   icon: Icons.add_rounded,
-                  onPressed: () {
-                    Navigator.pushNamed(
-                      context,
-                      AppConstants.routeProductEdit,
-                      arguments: {'productId': null},
-                    );
-                  },
+                  onPressed: () => _navigateToAddProduct(context),
                 ),
               )
             : null,
@@ -683,6 +671,38 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  void _navigateToAddProduct(BuildContext context) {
+    final categories = context.read<CategoryProvider>().categories;
+    if (categories.isEmpty) {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(context.tr('create_category_first')),
+          content: Text(context.tr('create_category_first_message')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(context.tr('cancel')),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                Navigator.pushNamed(context, AppConstants.routeCategories);
+              },
+              child: Text(context.tr('go_to_categories')),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    Navigator.pushNamed(
+      context,
+      AppConstants.routeProductEdit,
+      arguments: {'productId': null},
     );
   }
 }

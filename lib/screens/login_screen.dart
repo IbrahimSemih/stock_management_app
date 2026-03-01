@@ -24,9 +24,11 @@ class _LoginScreenState extends State<LoginScreen>
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
   final _nameController = TextEditingController();
   bool _isLogin = true;
   bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
   bool _isLoading = false;
   bool _acceptedTerms = false;
 
@@ -64,6 +66,7 @@ class _LoginScreenState extends State<LoginScreen>
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     _nameController.dispose();
     _animationController.dispose();
     super.dispose();
@@ -594,6 +597,10 @@ class _LoginScreenState extends State<LoginScreen>
           icon: AppIcons.password,
           isDark: isDark,
           isPassword: true,
+          obscureText: _obscurePassword,
+          onToggleObscure: () {
+            setState(() => _obscurePassword = !_obscurePassword);
+          },
           validator: (value) {
             if (value == null || value.isEmpty) {
               return context.tr('required_field');
@@ -604,6 +611,32 @@ class _LoginScreenState extends State<LoginScreen>
             return null;
           },
         ),
+
+        // Confirm password field (only for register)
+        if (!_isLogin) ...[
+          const SizedBox(height: 20),
+          _buildInputField(
+            controller: _confirmPasswordController,
+            label: context.tr('confirm_password'),
+            hint: '••••••••',
+            icon: AppIcons.password,
+            isDark: isDark,
+            isPassword: true,
+            obscureText: _obscureConfirmPassword,
+            onToggleObscure: () {
+              setState(() => _obscureConfirmPassword = !_obscureConfirmPassword);
+            },
+            validator: (value) {
+              if (value == null || value.isEmpty) {
+                return context.tr('required_field');
+              }
+              if (value != _passwordController.text) {
+                return context.tr('passwords_do_not_match');
+              }
+              return null;
+            },
+          ),
+        ],
 
         // Forgot password (only for login)
         if (_isLogin) ...[
@@ -726,8 +759,11 @@ class _LoginScreenState extends State<LoginScreen>
     required bool isDark,
     TextInputType? keyboardType,
     bool isPassword = false,
+    bool? obscureText,
+    VoidCallback? onToggleObscure,
     String? Function(String?)? validator,
   }) {
+    final isObscured = obscureText ?? (isPassword && _obscurePassword);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -753,7 +789,7 @@ class _LoginScreenState extends State<LoginScreen>
           child: TextFormField(
             controller: controller,
             keyboardType: keyboardType,
-            obscureText: isPassword && _obscurePassword,
+            obscureText: isObscured,
             validator: validator,
             style: TextStyle(
               fontSize: 16,
@@ -775,12 +811,12 @@ class _LoginScreenState extends State<LoginScreen>
                       padding: const EdgeInsets.only(right: 8),
                       child: IconButton(
                         icon: Icon(
-                          _obscurePassword
+                          isObscured
                               ? AppIcons.visibility
                               : AppIcons.visibilityOff,
                           color: isDark ? Colors.grey[500] : Colors.grey[600],
                         ),
-                        onPressed: () {
+                        onPressed: onToggleObscure ?? () {
                           setState(() {
                             _obscurePassword = !_obscurePassword;
                           });
@@ -869,6 +905,8 @@ class _LoginScreenState extends State<LoginScreen>
           onPressed: () {
             setState(() {
               _isLogin = !_isLogin;
+              _confirmPasswordController.clear();
+              _formKey.currentState?.reset();
             });
           },
           style: TextButton.styleFrom(
