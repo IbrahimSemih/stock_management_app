@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import '../models/stock_history.dart';
-import '../services/db_helper.dart';
+import '../../models/stock_history.dart';
+import '../../services/db_helper.dart';
 
 class StockHistoryProvider with ChangeNotifier {
   final DBHelper _db = DBHelper.instance;
@@ -109,3 +109,4 @@ class StockHistoryProvider with ChangeNotifier {
     };
   }
 }
+

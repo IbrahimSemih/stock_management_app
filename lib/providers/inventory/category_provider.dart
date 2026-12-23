@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import '../services/db_helper.dart';
-import '../models/category.dart';
+import '../../services/db_helper.dart';
+import '../../models/category.dart';
 
 class CategoryProvider with ChangeNotifier {
   final DBHelper _db = DBHelper.instance;
@@ -81,3 +81,4 @@ class CategoryProvider with ChangeNotifier {
     return res;
   }
 }
+

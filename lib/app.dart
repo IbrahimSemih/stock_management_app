@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
-import 'providers/product_provider.dart';
-import 'providers/category_provider.dart';
-import 'providers/brand_provider.dart';
-import 'providers/price_history_provider.dart';
+import 'providers/inventory/product_provider.dart';
+import 'providers/inventory/category_provider.dart';
+import 'providers/inventory/brand_provider.dart';
+import 'providers/stock/price_history_provider.dart';
 import 'providers/settings_provider.dart';
 import 'providers/auth_provider.dart';
-import 'providers/stock_history_provider.dart';
+import 'providers/stock/stock_history_provider.dart';
 import 'providers/sync_provider.dart';
+import 'utils/app_theme.dart';
 import 'utils/constants.dart';
 import 'routes.dart';
 import 'widgets/status_bar_wrapper.dart';
@@ -65,3 +66,4 @@ class SmartStockApp extends StatelessWidget {
     );
   }
 }
+

@@ -1,424 +1,307 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
-import 'package:qr_flutter/qr_flutter.dart';
-import '../../providers/product_provider.dart';
-import '../../providers/category_provider.dart';
-import '../../providers/settings_provider.dart';
-import '../../models/category.dart';
-import '../../models/stock_history.dart';
-import '../../services/db_helper.dart';
-import '../../utils/constants.dart';
 import '../../l10n/app_localizations.dart';
+import '../../models/price_history.dart';
+import '../../models/product.dart';
+import '../../providers/inventory/brand_provider.dart';
+import '../../providers/inventory/category_provider.dart';
+import '../../providers/inventory/product_provider.dart';
+import '../../providers/settings_provider.dart';
+import '../../providers/stock/price_history_provider.dart';
+import '../../providers/stock/stock_history_provider.dart';
+import '../../utils/app_theme.dart';
+import '../../utils/constants.dart';
+import '../../utils/formatters.dart';
+import '../../utils/stock_stats.dart';
+import '../../widgets/data_rows.dart';
+import '../../widgets/motion.dart';
+import '../../widgets/ui.dart';
+import '../../widgets/press_button.dart';
+import 'product_actions.dart';
 
-class ProductDetailScreen extends StatefulWidget {
+class ProductDetailScreen extends StatelessWidget {
   final int productId;
-
   const ProductDetailScreen({super.key, required this.productId});
 
   @override
-  State<ProductDetailScreen> createState() => _ProductDetailScreenState();
-}
-
-class _ProductDetailScreenState extends State<ProductDetailScreen> {
-  List<StockHistory> _stockHistory = [];
-  bool _isLoadingHistory = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadStockHistory();
-  }
-
-  Widget _buildProductImage(String imagePath) {
-    final isNetworkImage =
-        imagePath.startsWith('http://') || imagePath.startsWith('https://');
-
-    Widget errorWidget = Container(
-      color: AppConstants.primaryColor.withOpacity(0.1),
-      child: const Icon(
-        Icons.inventory_2,
-        size: 80,
-        color: AppConstants.primaryColor,
-      ),
-    );
-
-    if (isNetworkImage) {
-      return Image.network(
-        imagePath,
-        fit: BoxFit.cover,
-        width: double.infinity,
-        height: double.infinity,
-        errorBuilder: (context, error, stackTrace) => errorWidget,
-      );
-    } else {
-      final file = File(imagePath);
-      if (file.existsSync()) {
-        return Image.file(
-          file,
-          fit: BoxFit.cover,
-          width: double.infinity,
-          height: double.infinity,
-          errorBuilder: (context, error, stackTrace) => errorWidget,
-        );
-      } else {
-        return errorWidget;
-      }
-    }
-  }
-
-  Future<void> _loadStockHistory() async {
-    final db = DBHelper.instance;
-    final rows = await db.query(
-      'stock_history',
-      where: 'product_id = ?',
-      whereArgs: [widget.productId],
-      orderBy: 'date DESC',
-    );
-    setState(() {
-      _stockHistory = rows.map((r) => StockHistory.fromMap(r)).toList();
-      _isLoadingHistory = false;
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final productProvider = context.watch<ProductProvider>();
-    final categoryProvider = context.watch<CategoryProvider>();
-    final product = productProvider.findById(widget.productId);
+    final product = context.watch<ProductProvider>().findById(productId);
+    context.watch<CategoryProvider>();
+    context.watch<BrandProvider>();
+    final threshold = context.watch<SettingsProvider>().lowStockThreshold;
+    final history = context
+        .watch<StockHistoryProvider>()
+        .history
+        .where((h) => h.productId == productId)
+        .toList();
 
     if (product == null) {
       return Scaffold(
-        appBar: AppBar(title: Text(context.tr('product_details'))),
-        body: Center(child: Text(context.tr('no_data'))),
+        appBar: AppBar(),
+        body: EmptyState(
+          icon: Icons.inventory_2_outlined,
+          title: context.tr('product_not_found'),
+        ),
       );
     }
 
-    final category = categoryProvider.categories.firstWhere(
-      (c) => c.id == product.categoryId,
-      orElse: () => Category(id: 0, name: context.tr('uncategorized')),
-    );
-
-    final settings = context.watch<SettingsProvider>();
-    final isCriticalStock = product.stock <= settings.lowStockThreshold;
-    final dateFormat = DateFormat(AppConstants.dateTimeFormat);
-
     return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            expandedHeight: 200,
-            pinned: true,
-            flexibleSpace: FlexibleSpaceBar(
-              background: product.imagePath != null
-                  ? _buildProductImage(product.imagePath!)
-                  : Container(
-                      color: AppConstants.primaryColor.withOpacity(0.1),
-                      child: const Icon(
-                        Icons.inventory_2,
-                        size: 80,
-                        color: AppConstants.primaryColor,
-                      ),
-                    ),
+      appBar: AppBar(
+        actions: [
+          IconButton(
+            tooltip: context.tr('edit'),
+            onPressed: () => Navigator.pushNamed(
+              context,
+              AppConstants.routeProductEdit,
+              arguments: {'productId': product.id},
             ),
-            actions: [
-              IconButton(
-                icon: const Icon(Icons.edit),
-                onPressed: () {
-                  Navigator.pushNamed(
-                    context,
-                    AppConstants.routeProductEdit,
-                    arguments: {'productId': product.id},
-                  );
-                },
+            icon: const Icon(Icons.edit_outlined),
+          ),
+          PopupMenuButton<String>(
+            tooltip: context.tr('more'),
+            onSelected: (_) async {
+              final nav = Navigator.of(context);
+              if (await deleteProduct(context, product)) nav.pop();
+            },
+            itemBuilder: (ctx) => [
+              PopupMenuItem(
+                value: 'delete',
+                child: Text(
+                  ctx.tr('delete_product'),
+                  style: TextStyle(color: ctx.c.danger),
+                ),
               ),
             ],
           ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
+          const SizedBox(width: Gap.xs),
+        ],
+      ),
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.c.surface,
+          border: Border(top: BorderSide(color: context.c.line)),
+        ),
+        child: SafeArea(
+          minimum: const EdgeInsets.all(Gap.m),
+          child: Row(
+            children: [
+              Expanded(
+                child: PressButton.stockOut(
+                  context,
+                  onPressed: product.stock <= 0
+                      ? null
+                      : () => openStockEntry(
+                            context,
+                            AppConstants.stockTypeOut,
+                            product.id,
+                          ),
+                  label: context.tr('stock_out'),
+                ),
+              ),
+              const SizedBox(width: Gap.s),
+              Expanded(
+                child: PressButton.stockIn(
+                  onPressed: () => openStockEntry(
+                    context,
+                    AppConstants.stockTypeIn,
+                    product.id,
+                  ),
+                  label: context.tr('stock_in'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.xl),
+        children: [
+          Row(
+            children: [
+              ProductThumb(product, size: 72, hero: true),
+              const SizedBox(width: Gap.l),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child:
+                          Text(product.name, style: context.t.headlineSmall),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      productMeta(context, product),
+                      style: context.t.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: Gap.l),
+          _StockPanel(product, stockLevel(product.stock, threshold), threshold),
+          const SizedBox(height: Gap.m),
+          _PricePanel(product),
+          SectionTitle(context.tr('product_info')),
+          Panel.rows([
+            if (product.barcode != null)
+              _InfoRow(
+                context.tr('barcode'),
+                product.barcode!,
+                icon: Icons.qr_code,
+                onTap: () => showProductCode(context, product),
+              ),
+            _InfoRow(
+              context.tr('created_at'),
+              context.dateTime(product.createdAt),
+            ),
+            _InfoRow(
+              context.tr('updated_at'),
+              context.dateTime(product.updatedAt),
+            ),
+            if (product.description?.isNotEmpty ?? false)
+              Padding(
+                padding: const EdgeInsets.all(Gap.l),
+                child: Text(product.description!, style: context.t.bodyMedium),
+              ),
+          ]),
+          SectionTitle(
+            context.tr('stock_history'),
+            action: history.length > 5 ? context.tr('see_all') : null,
+            onAction: () => Navigator.pushNamed(
+              context,
+              AppConstants.routeStockHistory,
+              arguments: {'productId': product.id},
+            ),
+          ),
+          if (history.isEmpty)
+            Text(context.tr('no_stock_history'), style: context.t.bodySmall)
+          else
+            Panel.rows(
+              [
+                for (final h in history.take(5))
+                  MovementRow(h, product: product, showProduct: false),
+              ],
+              indent: 52,
+            ),
+          _PriceChanges(product),
+        ],
+      ),
+    );
+  }
+}
+
+class _StockPanel extends StatelessWidget {
+  final Product product;
+  final StockLevel level;
+  final int threshold;
+  const _StockPanel(this.product, this.level, this.threshold);
+
+  @override
+  Widget build(BuildContext context) => Panel(
+        padding: const EdgeInsets.all(Gap.l),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Product Name
                   Text(
-                    product.name,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                    context.tr('current_stock'),
+                    style: context.t.bodySmall,
                   ),
-                  const SizedBox(height: 8),
-
-                  // Category
-                  Chip(
-                    label: Text(category.name),
-                    avatar: const Icon(Icons.category, size: 18),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Stock Info Card
-                  Card(
-                    color: isCriticalStock
-                        ? AppConstants.criticalStockColor.withOpacity(0.1)
-                        : null,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  const SizedBox(height: Gap.xs),
+                  ValueMotion(
+                    value: product.stock,
+                    builder: (context, v) => Text.rich(
+                      TextSpan(
+                        text: context.number(v.round()),
+                        style: context.t.displaySmall!
+                            .copyWith(fontFeatures: tabular),
                         children: [
-                          _InfoItem(
-                            icon: Icons.inventory_2,
-                            label: context.tr('stock'),
-                            value: '${product.stock}',
-                            color: isCriticalStock
-                                ? AppConstants.criticalStockColor
-                                : AppConstants.successColor,
-                          ),
-                          _InfoItem(
-                            icon: Icons.shopping_bag,
-                            label: context.tr('purchase_price'),
-                            value:
-                                '${settings.currencySymbol}${product.purchasePrice.toStringAsFixed(2)}',
-                            color: AppConstants.primaryColor,
-                          ),
-                          _InfoItem(
-                            icon: Icons.sell,
-                            label: context.tr('sale_price'),
-                            value:
-                                '${settings.currencySymbol}${product.salePrice.toStringAsFixed(2)}',
-                            color: AppConstants.successColor,
+                          TextSpan(
+                            text: ' ${context.tr('piece')}',
+                            style: context.t.bodyLarge!
+                                .copyWith(color: context.c.inkMuted),
                           ),
                         ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
-
-                  // Barcode/QR Code
-                  if (product.barcode != null) ...[
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              context.tr('barcode'),
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 12),
-                            Center(
-                              child: QrImageView(
-                                data: product.barcode!,
-                                version: QrVersions.auto,
-                                size: 150,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Center(
-                              child: Text(
-                                product.barcode!,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-
-                  // Description
-                  if (product.description != null &&
-                      product.description!.isNotEmpty) ...[
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              context.tr('description'),
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(product.description!),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-
-                  // Dates
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        children: [
-                          _DateRow(
-                            label: context.tr('created_at'),
-                            date: dateFormat.format(
-                              DateTime.parse(product.createdAt),
-                            ),
-                          ),
-                          const Divider(),
-                          _DateRow(
-                            label: context.tr('updated_at'),
-                            date: dateFormat.format(
-                              DateTime.parse(product.updatedAt),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Action Buttons
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            Navigator.pushNamed(
-                              context,
-                              AppConstants.routeStockEntry,
-                              arguments: {
-                                'productId': product.id,
-                                'type': AppConstants.stockTypeIn,
-                              },
-                            );
-                          },
-                          icon: const Icon(Icons.input),
-                          label: Text(context.tr('stock_in')),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppConstants.successColor,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            Navigator.pushNamed(
-                              context,
-                              AppConstants.routeStockEntry,
-                              arguments: {
-                                'productId': product.id,
-                                'type': AppConstants.stockTypeOut,
-                              },
-                            );
-                          },
-                          icon: const Icon(Icons.output),
-                          label: Text(context.tr('stock_out')),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppConstants.warningColor,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Stock History
-                  Text(
-                    context.tr('stock_history'),
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _isLoadingHistory
-                      ? const Center(child: CircularProgressIndicator())
-                      : _stockHistory.isEmpty
-                      ? Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(32),
-                            child: Center(
-                              child: Text(
-                                context.tr('no_stock_history'),
-                                style: TextStyle(color: Colors.grey[600]),
-                              ),
-                            ),
-                          ),
-                        )
-                      : ListView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: _stockHistory.length,
-                          itemBuilder: (context, index) {
-                            final history = _stockHistory[index];
-                            return Card(
-                              margin: const EdgeInsets.only(bottom: 8),
-                              child: ListTile(
-                                leading: CircleAvatar(
-                                  backgroundColor:
-                                      history.type == AppConstants.stockTypeIn
-                                      ? AppConstants.successColor.withOpacity(
-                                          0.1,
-                                        )
-                                      : AppConstants.warningColor.withOpacity(
-                                          0.1,
-                                        ),
-                                  child: Icon(
-                                    history.type == AppConstants.stockTypeIn
-                                        ? Icons.input
-                                        : Icons.output,
-                                    color:
-                                        history.type == AppConstants.stockTypeIn
-                                        ? AppConstants.successColor
-                                        : AppConstants.warningColor,
-                                  ),
-                                ),
-                                title: Text(
-                                  history.type == AppConstants.stockTypeIn
-                                      ? context.tr('stock_in')
-                                      : context.tr('stock_out'),
-                                ),
-                                subtitle: Text(
-                                  dateFormat.format(
-                                    DateTime.parse(history.date),
-                                  ),
-                                ),
-                                trailing: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text(
-                                      '${history.type == AppConstants.stockTypeIn ? '+' : '-'}${history.amount}',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color:
-                                            history.type ==
-                                                AppConstants.stockTypeIn
-                                            ? AppConstants.successColor
-                                            : AppConstants.warningColor,
-                                      ),
-                                    ),
-                                    if (history.note != null)
-                                      Text(
-                                        history.note!,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: Colors.grey[600],
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        ),
                 ],
               ),
             ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                StockLevelTag(level),
+                const SizedBox(height: 6),
+                Text(
+                  '${context.tr('threshold')}: $threshold',
+                  style: context.t.bodySmall,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+}
+
+class _PricePanel extends StatelessWidget {
+  final Product product;
+  const _PricePanel(this.product);
+
+  @override
+  Widget build(BuildContext context) {
+    final margin = profitMargin(product.purchasePrice, product.salePrice);
+    Widget cell(String label, String value, {Color? color}) => Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: context.t.bodySmall),
+              const SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value,
+                  style: context.t.titleMedium!.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: tabular,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+    return Panel(
+      padding: const EdgeInsets.all(Gap.l),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              cell(
+                context.tr('purchase_price'),
+                context.money(product.purchasePrice),
+              ),
+              cell(context.tr('sale_price'), context.money(product.salePrice)),
+            ],
+          ),
+          const SizedBox(height: Gap.l),
+          Row(
+            children: [
+              cell(
+                context.tr('profit_margin'),
+                margin == null ? '–' : context.percent(margin),
+                color: margin != null && margin < 0 ? context.c.danger : null,
+              ),
+              cell(
+                context.tr('stock_value'),
+                context.money(product.stock * product.purchasePrice),
+              ),
+            ],
           ),
         ],
       ),
@@ -426,54 +309,117 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 }
 
-class _InfoItem extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color color;
-
-  const _InfoItem({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.color,
-  });
+class _InfoRow extends StatelessWidget {
+  final String label, value;
+  final IconData? icon;
+  final VoidCallback? onTap;
+  const _InfoRow(this.label, this.value, {this.icon, this.onTap});
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Icon(icon, color: color, size: 32),
-        const SizedBox(height: 8),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: color,
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Gap.l,
+              vertical: Gap.s,
+            ),
+            child: Row(
+              children: [
+                Text(
+                  label,
+                  style: context.t.bodyMedium!
+                      .copyWith(color: context.c.inkMuted),
+                ),
+                const SizedBox(width: Gap.l),
+                Expanded(
+                  child: Text(
+                    value,
+                    textAlign: TextAlign.end,
+                    style:
+                        context.t.bodyMedium!.copyWith(fontFeatures: tabular),
+                  ),
+                ),
+                if (icon != null) ...[
+                  const SizedBox(width: Gap.s),
+                  Icon(icon, size: 20, color: context.c.brand),
+                ],
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 4),
-        Text(label, style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-      ],
-    );
-  }
+      );
 }
 
-class _DateRow extends StatelessWidget {
-  final String label;
-  final String date;
-
-  const _DateRow({required this.label, required this.date});
+/// Ürün düzenlenirken kaydedilen fiyat değişiklikleri.
+class _PriceChanges extends StatefulWidget {
+  final Product product;
+  const _PriceChanges(this.product);
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(label, style: TextStyle(color: Colors.grey[600])),
-        Text(date, style: const TextStyle(fontWeight: FontWeight.bold)),
-      ],
-    );
+  State<_PriceChanges> createState() => _PriceChangesState();
+}
+
+class _PriceChangesState extends State<_PriceChanges> {
+  late Future<List<PriceHistory>> _future = _load();
+
+  Future<List<PriceHistory>> _load() => context
+      .read<PriceHistoryProvider>()
+      .getHistoryByProduct(widget.product.id!);
+
+  @override
+  void didUpdateWidget(_PriceChanges old) {
+    super.didUpdateWidget(old);
+    if (old.product.updatedAt != widget.product.updatedAt) _future = _load();
   }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+        future: _future,
+        builder: (context, snapshot) {
+          final changes = snapshot.data ?? const <PriceHistory>[];
+          if (changes.isEmpty) return const SizedBox.shrink();
+          Widget line(String label, double? from, double? to) => Text(
+                '$label  ${context.money(from ?? 0)} → ${context.money(to ?? 0)}',
+                style: context.t.bodyMedium!.copyWith(fontFeatures: tabular),
+              );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SectionTitle(context.tr('price_history')),
+              Panel.rows([
+                for (final p in changes.take(5))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: Gap.l,
+                      vertical: Gap.m,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (p.oldPurchasePrice != p.newPurchasePrice)
+                          line(
+                            context.tr('purchase_short'),
+                            p.oldPurchasePrice,
+                            p.newPurchasePrice,
+                          ),
+                        if (p.oldSalePrice != p.newSalePrice)
+                          line(
+                            context.tr('sale_short'),
+                            p.oldSalePrice,
+                            p.newSalePrice,
+                          ),
+                        Text(
+                          context.dateTime(p.date),
+                          style: context.t.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+              ]),
+            ],
+          );
+        },
+      );
 }

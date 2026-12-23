@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import '../models/product.dart';
-import '../models/stock_history.dart';
-import '../services/db_helper.dart';
+import '../../models/product.dart';
+import '../../models/stock_history.dart';
+import '../../services/db_helper.dart';
 
 class ProductProvider with ChangeNotifier {
   final DBHelper _db = DBHelper.instance;
@@ -40,7 +40,7 @@ class ProductProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  Future<int> addProduct(Product product) async {
+  Future<int> addProduct(Product product, {String? initialStockNote}) async {
     try {
       final productMap = product.toMap();
 
@@ -71,7 +71,7 @@ class ProductProvider with ChangeNotifier {
           type: 'IN',
           amount: product.stock,
           date: product.createdAt,
-          note: 'Initial stock',
+          note: initialStockNote,
         );
         final histMap = hist.toMap();
         if (userId != null) {
@@ -134,6 +134,7 @@ class ProductProvider with ChangeNotifier {
       id,
       userId,
     ]);
+    await _db.delete('price_history', 'product_id = ?', [id]);
     final res = await _db.delete('products', 'id = ? AND user_id = ?', [
       id,
       userId,
@@ -147,6 +148,7 @@ class ProductProvider with ChangeNotifier {
     int amount,
     String type, {
     String? note,
+    DateTime? date,
   }) async {
     // type: "IN" or "OUT"
     final now = DateTime.now().toIso8601String();
@@ -172,7 +174,7 @@ class ProductProvider with ChangeNotifier {
       productId: productId,
       type: type,
       amount: amount,
-      date: now,
+      date: date?.toIso8601String() ?? now,
       note: note,
     );
     final histMap = hist.toMap();
@@ -201,3 +203,4 @@ class ProductProvider with ChangeNotifier {
     }
   }
 }
+

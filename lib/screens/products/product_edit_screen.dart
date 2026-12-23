@@ -1,22 +1,31 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../providers/product_provider.dart';
-import '../../providers/category_provider.dart';
-import '../../providers/brand_provider.dart';
-import '../../providers/price_history_provider.dart';
-import '../../providers/settings_provider.dart';
-import '../../models/product.dart';
+import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
+import 'package:provider/provider.dart';
+import '../../l10n/app_localizations.dart';
+import '../../models/brand.dart';
 import '../../models/category.dart';
 import '../../models/price_history.dart';
+import '../../models/product.dart';
+import '../../providers/inventory/brand_provider.dart';
+import '../../providers/inventory/category_provider.dart';
+import '../../providers/inventory/product_provider.dart';
+import '../../providers/settings_provider.dart';
+import '../../providers/stock/price_history_provider.dart';
+import '../../providers/stock/stock_history_provider.dart';
+import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
-import '../../l10n/app_localizations.dart';
+import '../../utils/formatters.dart';
+import '../../utils/stock_stats.dart';
+import '../../widgets/ui.dart';
+import '../../widgets/press_button.dart';
 
 class ProductEditScreen extends StatefulWidget {
   final int? productId;
   final String? barcode;
-
   const ProductEditScreen({super.key, this.productId, this.barcode});
 
   @override
@@ -24,509 +33,526 @@ class ProductEditScreen extends StatefulWidget {
 }
 
 class _ProductEditScreenState extends State<ProductEditScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  final _barcodeController = TextEditingController();
-  final _stockController = TextEditingController();
-  final _purchasePriceController = TextEditingController();
-  final _salePriceController = TextEditingController();
-  final _descriptionController = TextEditingController();
-  final _modelController = TextEditingController();
+  /// Listedeki "yeni ekle" seçeneğinin değeri.
+  static const _createNew = -1;
 
-  int? _selectedCategoryId;
-  int? _selectedBrandId;
+  final _formKey = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _barcode = TextEditingController();
+  final _model = TextEditingController();
+  final _stock = TextEditingController(text: '0');
+  final _purchase = TextEditingController();
+  final _sale = TextEditingController();
+  final _description = TextEditingController();
+  Product? _original;
+  int? _categoryId;
+  int? _brandId;
   String? _imagePath;
-  bool _isLoading = false;
-  final ImagePicker _picker = ImagePicker();
+  PressPhase _phase = PressPhase.idle;
+
+  /// "Yeni ekle" seçilince artar; seçim kutusu bu değer üzerinde takılı kalmaz.
+  int _pickerRun = 0;
 
   @override
   void initState() {
     super.initState();
-    if (widget.productId != null) {
-      _loadProduct();
-    } else {
-      _loadDefaultCategory();
-      if (widget.barcode != null) {
-        _barcodeController.text = widget.barcode!;
-      }
-    }
-  }
-
-  Future<void> _loadProduct() async {
-    final productProvider = context.read<ProductProvider>();
-    final product = productProvider.findById(widget.productId!);
-
-    if (product != null) {
-      setState(() {
-        _nameController.text = product.name;
-        _barcodeController.text = product.barcode ?? '';
-        _stockController.text = product.stock.toString();
-        _purchasePriceController.text = product.purchasePrice.toString();
-        _salePriceController.text = product.salePrice.toString();
-        _descriptionController.text = product.description ?? '';
-        _selectedCategoryId = product.categoryId;
-        _selectedBrandId = product.brandId;
-        _modelController.text = product.model ?? '';
-        _imagePath = product.imagePath;
-      });
-    }
-  }
-
-  Future<void> _loadDefaultCategory() async {
-    final categoryProvider = context.read<CategoryProvider>();
-    await categoryProvider.loadCategories();
-    final brandProvider = context.read<BrandProvider>();
-    await brandProvider.loadBrands();
-  }
-
-  Future<void> _pickImage(ImageSource source) async {
-    try {
-      final XFile? image = await _picker.pickImage(source: source);
-      if (image != null) {
-        setState(() {
-          _imagePath = image.path;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Resim seçilirken hata: $e')));
-      }
-    }
-  }
-
-  Future<void> _scanBarcode() async {
-    final result = await Navigator.pushNamed(
-      context,
-      AppConstants.routeBarcodeScan,
-    );
-
-    if (result != null && result is String) {
-      setState(() {
-        _barcodeController.text = result;
-      });
-    }
-  }
-
-  Future<void> _saveProduct() async {
-    if (!_formKey.currentState!.validate()) return;
-    if (_selectedCategoryId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Lütfen bir kategori seçin')),
-      );
+    _original = context.read<ProductProvider>().findById(widget.productId);
+    final p = _original;
+    if (p == null) {
+      _barcode.text = widget.barcode ?? '';
       return;
     }
+    _name.text = p.name;
+    _barcode.text = p.barcode ?? '';
+    _model.text = p.model ?? '';
+    _stock.text = '${p.stock}';
+    _purchase.text = _priceText(p.purchasePrice);
+    _sale.text = _priceText(p.salePrice);
+    _description.text = p.description ?? '';
+    _categoryId = p.categoryId;
+    _brandId = p.brandId;
+    _imagePath = p.imagePath;
+  }
 
-    setState(() => _isLoading = true);
-
-    try {
-      final now = DateTime.now().toIso8601String();
-      
-      // Fiyat değişim geçmişini kontrol et
-      double? oldPurchasePrice;
-      double? oldSalePrice;
-      if (widget.productId != null) {
-        final oldProduct = context.read<ProductProvider>().findById(widget.productId!);
-        if (oldProduct != null) {
-          oldPurchasePrice = oldProduct.purchasePrice;
-          oldSalePrice = oldProduct.salePrice;
-        }
-      }
-      
-      final newPurchasePrice = double.tryParse(_purchasePriceController.text) ?? 0.0;
-      final newSalePrice = double.tryParse(_salePriceController.text) ?? 0.0;
-      
-      final product = Product(
-        id: widget.productId,
-        name: _nameController.text.trim(),
-        barcode: _barcodeController.text.trim().isEmpty
-            ? null
-            : _barcodeController.text.trim(),
-        categoryId: _selectedCategoryId!,
-        brandId: _selectedBrandId,
-        model: _modelController.text.trim().isEmpty
-            ? null
-            : _modelController.text.trim(),
-        stock: int.tryParse(_stockController.text) ?? 0,
-        purchasePrice: newPurchasePrice,
-        salePrice: newSalePrice,
-        imagePath: _imagePath,
-        description: _descriptionController.text.trim().isEmpty
-            ? null
-            : _descriptionController.text.trim(),
-        createdAt: widget.productId != null
-            ? (context
-                      .read<ProductProvider>()
-                      .findById(widget.productId!)
-                      ?.createdAt ??
-                  now)
-            : now,
-        updatedAt: now,
-      );
-
-      final productProvider = context.read<ProductProvider>();
-      if (widget.productId != null) {
-        await productProvider.updateProduct(product);
-        
-        // Fiyat değişim geçmişini kaydet
-        if (oldPurchasePrice != null && oldSalePrice != null) {
-          if (oldPurchasePrice != newPurchasePrice || oldSalePrice != newSalePrice) {
-            try {
-              final priceHistory = PriceHistory(
-                productId: widget.productId!,
-                oldPurchasePrice: oldPurchasePrice,
-                newPurchasePrice: newPurchasePrice,
-                oldSalePrice: oldSalePrice,
-                newSalePrice: newSalePrice,
-                date: now,
-              );
-              await context.read<PriceHistoryProvider>().addPriceHistory(priceHistory);
-            } catch (e) {
-              debugPrint('Fiyat geçmişi kaydedilemedi: $e');
-              // Fiyat geçmişi kaydedilemese bile devam et
-            }
-          }
-        }
-      } else {
-        await productProvider.addProduct(product);
-      }
-
-      if (mounted) {
-        setState(() => _isLoading = false);
-        Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              widget.productId != null ? 'Ürün güncellendi' : 'Ürün eklendi',
-            ),
-            backgroundColor: Colors.green,
-          ),
-        );
-      }
-    } catch (e, stackTrace) {
-      debugPrint('Ürün kaydetme hatası: $e');
-      debugPrint('Stack trace: $stackTrace');
-      
-      if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Hata: ${e.toString()}'),
-            backgroundColor: Colors.red,
-            duration: const Duration(seconds: 5),
-          ),
-        );
-      }
-    }
+  String _priceText(double value) {
+    final text = value.toStringAsFixed(2);
+    final turkish =
+        context.read<SettingsProvider>().locale.languageCode == 'tr';
+    return turkish ? text.replaceFirst('.', ',') : text;
   }
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _barcodeController.dispose();
-    _stockController.dispose();
-    _purchasePriceController.dispose();
-    _salePriceController.dispose();
-    _descriptionController.dispose();
-    _modelController.dispose();
+    for (final c in [
+      _name,
+      _barcode,
+      _model,
+      _stock,
+      _purchase,
+      _sale,
+      _description,
+    ]) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  Future<void> _pickImage() async {
+    final choice = await chooseOne<String>(
+      context,
+      title: context.tr('image'),
+      selected: null,
+      options: [
+        (value: 'camera', label: context.tr('camera'), detail: null),
+        (value: 'gallery', label: context.tr('gallery'), detail: null),
+        if (_imagePath != null)
+          (value: 'remove', label: context.tr('remove_image'), detail: null),
+      ],
+    );
+    if (choice == null) return;
+    if (choice == 'remove') return setState(() => _imagePath = null);
+    try {
+      final image = await ImagePicker().pickImage(
+        source: choice == 'camera' ? ImageSource.camera : ImageSource.gallery,
+        maxWidth: 1200,
+        imageQuality: 85,
+      );
+      if (image == null) return;
+      // Seçici geçici klasöre yazar; görsel kaybolmasın diye kalıcı kopyalanır.
+      final dir = await getApplicationDocumentsDirectory();
+      final target = path.join(
+        dir.path,
+        'product_${DateTime.now().millisecondsSinceEpoch}'
+        '${path.extension(image.path)}',
+      );
+      await File(image.path).copy(target);
+      if (mounted) setState(() => _imagePath = target);
+    } catch (e) {
+      debugPrint('Image pick error: $e');
+      if (mounted) {
+        showMessage(context, context.tr('image_failed'), error: true);
+      }
+    }
+  }
+
+  Future<void> _scan() async {
+    final code = await Navigator.pushNamed(
+      context,
+      AppConstants.routeBarcodeScan,
+      arguments: {'pick': true},
+    );
+    if (code is String && mounted) setState(() => _barcode.text = code);
+  }
+
+  Future<void> _createCategory() async {
+    final provider = context.read<CategoryProvider>();
+    final name = await promptText(
+      context,
+      title: context.tr('add_category'),
+      label: context.tr('category_name'),
+      action: context.tr('add'),
+    );
+    if (name == null) return;
+    final id = await provider.addCategory(Category(name: name));
+    if (mounted) setState(() => _categoryId = id);
+  }
+
+  Future<void> _createBrand() async {
+    final provider = context.read<BrandProvider>();
+    final name = await promptText(
+      context,
+      title: context.tr('add_brand'),
+      label: context.tr('brand_name'),
+      action: context.tr('add'),
+    );
+    if (name == null) return;
+    try {
+      final id = await provider.addBrand(Brand(name: name));
+      if (mounted) setState(() => _brandId = id);
+    } catch (_) {
+      // Marka adı veritabanında benzersizdir.
+      if (mounted) {
+        showMessage(context, context.tr('name_in_use'), error: true);
+      }
+    }
+  }
+
+  Future<void> _save() async {
+    if (_phase != PressPhase.idle) return;
+    final invalid = _formKey.currentState!.validateGranularly();
+    if (invalid.isNotEmpty) {
+      await Scrollable.ensureVisible(
+        invalid.first.context,
+        alignment: .2,
+        duration: const Duration(milliseconds: 200),
+      );
+      return;
+    }
+    setState(() => _phase = PressPhase.busy);
+
+    final products = context.read<ProductProvider>();
+    final prices = context.read<PriceHistoryProvider>();
+    final history = context.read<StockHistoryProvider>();
+    final navigator = Navigator.of(context);
+    final adjustNote = context.tr('stock_adjustment');
+    final initialNote = context.tr('initial_stock');
+    final old = _original;
+    final now = DateTime.now().toIso8601String();
+    final stock = int.parse(_stock.text);
+    String? optional(TextEditingController c) =>
+        c.text.trim().isEmpty ? null : c.text.trim();
+
+    final product = Product(
+      id: old?.id,
+      name: _name.text.trim(),
+      barcode: optional(_barcode),
+      categoryId: _categoryId!,
+      brandId: _brandId,
+      model: optional(_model),
+      // Düzenlemede stok farkı aşağıda bir hareket olarak işlenir.
+      stock: old?.stock ?? stock,
+      purchasePrice: parseDecimal(_purchase.text)!,
+      salePrice: parseDecimal(_sale.text)!,
+      imagePath: _imagePath,
+      description: optional(_description),
+      createdAt: old?.createdAt ?? now,
+      updatedAt: now,
+    );
+
+    try {
+      if (old == null) {
+        await products.addProduct(product, initialStockNote: initialNote);
+      } else {
+        await products.updateProduct(product);
+        final diff = stock - old.stock;
+        if (diff != 0) {
+          await products.changeStock(
+            old.id!,
+            diff.abs(),
+            diff > 0 ? AppConstants.stockTypeIn : AppConstants.stockTypeOut,
+            note: adjustNote,
+          );
+        }
+        if (old.purchasePrice != product.purchasePrice ||
+            old.salePrice != product.salePrice) {
+          await prices.addPriceHistory(
+            PriceHistory(
+              productId: old.id!,
+              oldPurchasePrice: old.purchasePrice,
+              newPurchasePrice: product.purchasePrice,
+              oldSalePrice: old.salePrice,
+              newSalePrice: product.salePrice,
+              date: now,
+            ),
+          );
+        }
+      }
+      await history.loadHistory();
+      if (!mounted) return;
+      HapticFeedback.lightImpact();
+      setState(() => _phase = PressPhase.done);
+      await PressButton.showDone(context);
+      if (!mounted) return;
+      showMessage(
+        context,
+        context.tr(old == null ? 'product_added' : 'product_updated'),
+      );
+      navigator.pop();
+    } catch (e, st) {
+      debugPrint('Product save error: $e\n$st');
+      if (!mounted) return;
+      setState(() => _phase = PressPhase.idle);
+      showMessage(context, context.tr('save_failed'), error: true);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final categoryProvider = context.watch<CategoryProvider>();
-    final brandProvider = context.watch<BrandProvider>();
-    final settings = context.watch<SettingsProvider>();
+    final categories = context.watch<CategoryProvider>().categories;
+    final brands = context.watch<BrandProvider>().brands;
+    final symbol = context.watch<SettingsProvider>().currencySymbol;
+    final isNew = _original == null;
+    const space = SizedBox(height: Gap.l);
+
+    String? price(String? v) => parseDecimal(v ?? '') == null ||
+            parseDecimal(v!)! < 0
+        ? context.tr('enter_valid_price')
+        : null;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.productId != null ? context.tr('edit_product') : context.tr('add_product')),
-        actions: [
-          if (_isLoading)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            )
-          else
-            IconButton(icon: const Icon(Icons.check), onPressed: _saveProduct),
-        ],
+        title: Text(context.tr(isNew ? 'add_product' : 'edit_product')),
+      ),
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.c.surface,
+          border: Border(top: BorderSide(color: context.c.line)),
+        ),
+        child: SafeArea(
+          minimum: const EdgeInsets.all(Gap.m),
+          child: PressButton(
+            onPressed: _save,
+            phase: _phase,
+            label: context.tr(isNew ? 'add_product' : 'save_changes'),
+          ),
+        ),
       ),
       body: Form(
         key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            // Image Section
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    _imagePath != null
-                        ? ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Image.file(
-                              File(_imagePath!),
-                              height: 200,
-                              width: double.infinity,
-                              fit: BoxFit.cover,
-                            ),
-                          )
-                        : Container(
-                            height: 200,
-                            width: double.infinity,
-                            decoration: BoxDecoration(
-                              color: Colors.grey[200],
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Icon(
-                              Icons.image,
-                              size: 64,
-                              color: Colors.grey,
-                            ),
-                          ),
-                    const SizedBox(height: 16),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        ElevatedButton.icon(
-                          onPressed: () => _pickImage(ImageSource.camera),
-                          icon: const Icon(Icons.camera_alt),
-                          label: Text(context.tr('image')),
-                        ),
-                        ElevatedButton.icon(
-                          onPressed: () => _pickImage(ImageSource.gallery),
-                          icon: const Icon(Icons.photo_library),
-                          label: Text(context.tr('add_image')),
-                        ),
-                      ],
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.xl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  _ImageTile(path: _imagePath, onTap: _pickImage),
+                  const SizedBox(width: Gap.l),
+                  Expanded(
+                    child: TextFormField(
+                      autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+                      controller: _name,
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: context.tr('product_name'),
+                      ),
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? context.tr('enter_product_name')
+                          : null,
                     ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Name
-            TextFormField(
-              controller: _nameController,
-              decoration: InputDecoration(
-                labelText: '${context.tr('product_name')} *',
-                prefixIcon: const Icon(Icons.inventory_2),
-              ),
-              validator: (value) {
-                if (value == null || value.isEmpty) {
-                  return context.tr('enter_product_name');
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // Barcode
-            TextFormField(
-              controller: _barcodeController,
-              decoration: InputDecoration(
-                labelText: context.tr('barcode'),
-                prefixIcon: const Icon(Icons.qr_code),
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.qr_code_scanner),
-                  onPressed: _scanBarcode,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Category
-            Builder(
-              builder: (context) {
-                final validCategories = categoryProvider.categories
-                    .where((category) => category.id != null)
-                    .fold<Map<int, Category>>(
-                      {},
-                      (map, category) {
-                        if (category.id != null && !map.containsKey(category.id)) {
-                          map[category.id!] = category;
-                        }
-                        return map;
-                      },
-                    )
-                    .values
-                    .where((category) => category.id != null)
-                    .toList();
-                
-                final validCategoryIds = validCategories.map((c) => c.id!).toSet();
-                final selectedValue = validCategoryIds.contains(_selectedCategoryId)
-                    ? _selectedCategoryId
-                    : null;
-                
-                return DropdownButtonFormField<int>(
-                  value: selectedValue,
-                  decoration: InputDecoration(
-                    labelText: '${context.tr('category')} *',
-                    prefixIcon: const Icon(Icons.category),
                   ),
-                  items: validCategories.map((category) {
-                    return DropdownMenuItem<int>(
-                      value: category.id!,
-                      child: Text(category.name),
-                    );
-                  }).toList(),
-                  onChanged: (value) {
-                    setState(() {
-                      _selectedCategoryId = value;
-                    });
-                  },
-                  validator: (value) {
-                    if (value == null) {
-                      return context.tr('select_category_first');
-                    }
-                    return null;
-                  },
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // Brand
-            Builder(
-              builder: (context) {
-                final validBrands = brandProvider.brands
-                    .where((brand) => brand.id != null)
-                    .toList();
-                
-                return DropdownButtonFormField<int>(
-                  value: _selectedBrandId,
-                  decoration: InputDecoration(
-                    labelText: context.tr('brand'),
-                    prefixIcon: const Icon(Icons.branding_watermark),
+                ],
+              ),
+              space,
+              TextFormField(
+                autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+                controller: _barcode,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
+                  labelText: context.tr('barcode_optional'),
+                  suffixIcon: IconButton(
+                    tooltip: context.tr('scan_barcode'),
+                    onPressed: _scan,
+                    icon: const Icon(Icons.qr_code_scanner),
                   ),
-                  items: [
-                    DropdownMenuItem<int>(
-                      value: null,
-                      child: Text(context.tr('select_brand')),
-                    ),
-                    ...validBrands.map((brand) {
-                      return DropdownMenuItem<int>(
-                        value: brand.id!,
-                        child: Text(brand.name),
+                ),
+                validator: (v) {
+                  final code = v?.trim() ?? '';
+                  if (code.isEmpty) return null;
+                  final taken = context.read<ProductProvider>().products.any(
+                        (p) => p.barcode == code && p.id != _original?.id,
                       );
-                    }),
-                  ],
-                  onChanged: (value) {
+                  return taken ? context.tr('barcode_in_use') : null;
+                },
+              ),
+              SectionTitle(context.tr('classification')),
+              DropdownButtonFormField<int>(
+                autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+                // Yeni kayıt eklendiğinde alan yeni değerle kurulur.
+                key: ValueKey('c$_categoryId/$_pickerRun'),
+                initialValue: categories.any((c) => c.id == _categoryId)
+                    ? _categoryId
+                    : null,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: context.tr('category')),
+                items: [
+                  for (final c in categories)
+                    DropdownMenuItem(value: c.id, child: Text(c.name)),
+                  _createItem(context.tr('new_category')),
+                ],
+                onChanged: (v) {
+                  if (v != _createNew) {
+                    setState(() => _categoryId = v);
+                  } else {
                     setState(() {
-                      _selectedBrandId = value;
+                      _categoryId = null;
+                      _pickerRun++;
                     });
-                  },
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // Model
-            TextFormField(
-              controller: _modelController,
-              decoration: InputDecoration(
-                labelText: context.tr('model'),
-                prefixIcon: const Icon(Icons.model_training),
+                    _createCategory();
+                  }
+                },
+                validator: (v) => v == null || v == _createNew
+                    ? context.tr('select_category_first')
+                    : null,
               ),
-            ),
-            const SizedBox(height: 16),
-
-            // Stock
-            TextFormField(
-              controller: _stockController,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: '${context.tr('stock_quantity')} *',
-                prefixIcon: const Icon(Icons.inventory_2),
+              space,
+              DropdownButtonFormField<int?>(
+                key: ValueKey('b$_brandId/$_pickerRun'),
+                initialValue:
+                    brands.any((b) => b.id == _brandId) ? _brandId : null,
+                isExpanded: true,
+                decoration:
+                    InputDecoration(labelText: context.tr('brand_optional')),
+                items: [
+                  DropdownMenuItem(
+                    value: null,
+                    child: Text(context.tr('no_brand')),
+                  ),
+                  for (final b in brands)
+                    DropdownMenuItem(value: b.id, child: Text(b.name)),
+                  _createItem(context.tr('new_brand')),
+                ],
+                onChanged: (v) {
+                  if (v != _createNew) {
+                    setState(() => _brandId = v);
+                  } else {
+                    setState(() {
+                      _brandId = null;
+                      _pickerRun++;
+                    });
+                    _createBrand();
+                  }
+                },
               ),
-              validator: (value) {
-                if (value == null || value.isEmpty) {
-                  return context.tr('enter_valid_quantity');
-                }
-                if (int.tryParse(value) == null) {
-                  return context.tr('enter_valid_quantity');
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // Purchase Price
-            TextFormField(
-              controller: _purchasePriceController,
-              keyboardType: TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                labelText: '${context.tr('purchase_price')} *',
-                prefixIcon: const Icon(Icons.shopping_bag),
-                suffixText: settings.currencySymbol,
+              space,
+              TextFormField(
+                autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+                controller: _model,
+                decoration:
+                    InputDecoration(labelText: context.tr('model_optional')),
               ),
-              validator: (value) {
-                if (value == null || value.isEmpty) {
-                  return context.tr('enter_valid_price');
-                }
-                if (double.tryParse(value) == null) {
-                  return context.tr('enter_valid_price');
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // Sale Price
-            TextFormField(
-              controller: _salePriceController,
-              keyboardType: TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                labelText: '${context.tr('sale_price')} *',
-                prefixIcon: const Icon(Icons.sell),
-                suffixText: settings.currencySymbol,
+              SectionTitle(context.tr('price_and_stock')),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _PriceField(
+                      _purchase,
+                      context.tr('purchase_price'),
+                      symbol,
+                      price,
+                    ),
+                  ),
+                  const SizedBox(width: Gap.m),
+                  Expanded(
+                    child: _PriceField(
+                      _sale,
+                      context.tr('sale_price'),
+                      symbol,
+                      price,
+                    ),
+                  ),
+                ],
               ),
-              validator: (value) {
-                if (value == null || value.isEmpty) {
-                  return context.tr('enter_valid_price');
-                }
-                if (double.tryParse(value) == null) {
-                  return context.tr('enter_valid_price');
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // Description
-            TextFormField(
-              controller: _descriptionController,
-              maxLines: 4,
-              decoration: InputDecoration(
-                labelText: context.tr('description'),
-                prefixIcon: const Icon(Icons.description),
-                alignLabelWithHint: true,
+              ListenableBuilder(
+                listenable: Listenable.merge([_purchase, _sale]),
+                builder: (context, _) {
+                  final buy = parseDecimal(_purchase.text);
+                  final sell = parseDecimal(_sale.text);
+                  final margin = buy == null || sell == null
+                      ? null
+                      : profitMargin(buy, sell);
+                  if (margin == null) return const SizedBox.shrink();
+                  final loss = margin < 0;
+                  return Padding(
+                    padding: const EdgeInsets.only(top: Gap.s),
+                    child: Text(
+                      '${context.tr(loss ? 'unit_loss' : 'unit_profit')}: '
+                      '${context.money((sell! - buy!).abs())} · '
+                      '${context.tr('profit_margin')} ${context.percent(margin)}',
+                      style: context.t.bodySmall!.copyWith(
+                        color: loss ? context.c.danger : null,
+                        fontFeatures: tabular,
+                      ),
+                    ),
+                  );
+                },
               ),
-            ),
-            const SizedBox(height: 24),
-
-            // Save Button
-            ElevatedButton(
-              onPressed: _isLoading ? null : _saveProduct,
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16),
+              space,
+              TextFormField(
+                autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+                controller: _stock,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText:
+                      context.tr(isNew ? 'opening_stock' : 'stock_quantity'),
+                  suffixText: context.tr('piece'),
+                  helperText: isNew ? null : context.tr('stock_edit_hint'),
+                  helperMaxLines: 2,
+                ),
+                validator: (v) => int.tryParse(v ?? '') == null
+                    ? context.tr('enter_valid_quantity')
+                    : null,
               ),
-              child: _isLoading
-                  ? const SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Text(widget.productId != null ? context.tr('update') : context.tr('save')),
-            ),
+              space,
+              TextFormField(
+                autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+                controller: _description,
+                minLines: 3,
+                maxLines: 6,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  labelText: context.tr('description_optional'),
+                  alignLabelWithHint: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  DropdownMenuItem<int> _createItem(String label) => DropdownMenuItem(
+        value: _createNew,
+        child: Row(
+          children: [
+            Icon(Icons.add, size: 18, color: context.c.brand),
+            const SizedBox(width: Gap.s),
+            Text(label, style: TextStyle(color: context.c.brand)),
           ],
+        ),
+      );
+}
+
+class _PriceField extends StatelessWidget {
+  final TextEditingController controller;
+  final String label, symbol;
+  final FormFieldValidator<String> validator;
+  const _PriceField(this.controller, this.label, this.symbol, this.validator);
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+    autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+        controller: controller,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9.,]'))],
+        decoration: InputDecoration(labelText: label, suffixText: symbol),
+        validator: validator,
+      );
+}
+
+class _ImageTile extends StatelessWidget {
+  final String? path;
+  final VoidCallback onTap;
+  const _ImageTile({required this.path, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final placeholder = Icon(
+      Icons.add_a_photo_outlined,
+      color: context.c.inkMuted,
+    );
+    return Semantics(
+      button: true,
+      label: context.tr(path == null ? 'add_image' : 'change_image'),
+      child: Material(
+        color: context.c.sunken,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Radii.control),
+          side: BorderSide(color: context.c.line),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox.square(
+            dimension: 72,
+            child: path == null
+                ? placeholder
+                : ProductImage(path!, fallback: placeholder),
+          ),
         ),
       ),
     );

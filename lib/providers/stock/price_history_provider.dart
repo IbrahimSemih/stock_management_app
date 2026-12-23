@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../models/price_history.dart';
-import '../services/db_helper.dart';
+import '../../models/price_history.dart';
+import '../../services/db_helper.dart';
 
 class PriceHistoryProvider with ChangeNotifier {
   final DBHelper _db = DBHelper.instance;
@@ -46,4 +46,5 @@ class PriceHistoryProvider with ChangeNotifier {
     return rows.map((r) => PriceHistory.fromMap(r)).toList();
   }
 }
+
 

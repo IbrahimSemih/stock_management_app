@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import '../models/brand.dart';
-import '../services/db_helper.dart';
+import '../../models/brand.dart';
+import '../../services/db_helper.dart';
 
 class BrandProvider with ChangeNotifier {
   final DBHelper _db = DBHelper.instance;
@@ -102,3 +102,4 @@ class BrandProvider with ChangeNotifier {
     }
   }
 }
+

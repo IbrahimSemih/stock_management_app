@@ -5,7 +5,7 @@ description: "SmartStock - A modern, feature-rich inventory management applicati
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
 
-version: 1.0.0+3
+version: 1.0.0+5
 
 environment:
   sdk: ^3.9.2
@@ -37,8 +37,6 @@ dependencies:
   permission_handler: ^11.3.1
   cached_network_image: ^3.4.1
   flutter_svg: ^2.0.10+1
-  font_awesome_flutter: ^10.7.0
-  shimmer: ^3.0.0
   url_launcher: ^6.3.1
 
 

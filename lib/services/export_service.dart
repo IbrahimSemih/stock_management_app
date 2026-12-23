@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:excel/excel.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -17,7 +16,7 @@ class ExportService {
   // Excel Export
   static Future<String> exportToExcel() async {
     final excel = Excel.createExcel();
-    excel.delete('Sheet1');
+    excel.rename(excel.getDefaultSheet()!, 'Ürünler');
     final sheet = excel['Ürünler'];
 
     // Headers
@@ -107,114 +106,113 @@ class ExportService {
       };
     }).toList();
 
-    // Tema stilleri
-    final headerStyle = pw.TextStyle(
-      font: boldFont,
-      fontSize: 24,
-      fontWeight: pw.FontWeight.bold,
+    final money = NumberFormat.decimalPatternDigits(
+      locale: 'tr',
+      decimalDigits: 2,
     );
-    final titleStyle = pw.TextStyle(
-      font: boldFont,
-      fontSize: 18,
-      fontWeight: pw.FontWeight.bold,
-    );
-    final tableHeaderStyle = pw.TextStyle(
-      font: boldFont,
-      fontWeight: pw.FontWeight.bold,
-    );
-    final normalStyle = pw.TextStyle(font: regularFont);
-    final boldStyle = pw.TextStyle(
-      font: boldFont,
-      fontWeight: pw.FontWeight.bold,
-    );
+    String price(double value) => '$currencySymbol${money.format(value)}';
+    double valueOf(Map<String, Object?> p) =>
+        (p['stock'] as int) * (p['purchasePrice'] as double);
 
-    // Build PDF
+    const brand = PdfColor.fromInt(0xFF0A5D5A);
+    const line = PdfColor.fromInt(0xFFDDE4E2);
+    const muted = PdfColor.fromInt(0xFF55655F);
+
+    pw.Widget figure(String label, String value) => pw.Expanded(
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Text(
+                label,
+                style: const pw.TextStyle(fontSize: 9, color: muted),
+              ),
+              pw.SizedBox(height: 2),
+              pw.Text(value, style: pw.TextStyle(font: boldFont, fontSize: 14)),
+            ],
+          ),
+        );
+
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(32),
-        theme: pw.ThemeData.withFont(
-          base: regularFont,
-          bold: boldFont,
+        margin: const pw.EdgeInsets.all(36),
+        theme: pw.ThemeData.withFont(base: regularFont, bold: boldFont),
+        footer: (context) => pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.Text(
+            '${context.pageNumber} / ${context.pagesCount}',
+            style: const pw.TextStyle(fontSize: 9, color: muted),
+          ),
         ),
         build: (context) => [
-          pw.Header(
-            level: 0,
-            child: pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text(AppConstants.appName, style: headerStyle),
-                pw.Text(
-                  DateFormat(AppConstants.dateFormat).format(DateTime.now()),
-                  style: normalStyle.copyWith(fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          pw.SizedBox(height: 20),
-          pw.Text('Stok Raporu', style: titleStyle),
-          pw.SizedBox(height: 20),
-          pw.Table(
-            border: pw.TableBorder.all(),
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: pw.CrossAxisAlignment.end,
             children: [
-              // Header
-              pw.TableRow(
-                decoration: const pw.BoxDecoration(color: PdfColors.grey300),
-                children: [
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(8),
-                    child: pw.Text('Ürün Adı', style: tableHeaderStyle),
-                  ),
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(8),
-                    child: pw.Text('Kategori', style: tableHeaderStyle),
-                  ),
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(8),
-                    child: pw.Text('Stok', style: tableHeaderStyle),
-                  ),
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(8),
-                    child: pw.Text('Satış Fiyatı', style: tableHeaderStyle),
-                  ),
-                ],
+              pw.Text(
+                'Stok Raporu',
+                style: pw.TextStyle(font: boldFont, fontSize: 20),
               ),
-              // Rows
-              ...products.map(
-                (product) => pw.TableRow(
-                  children: [
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(8),
-                      child: pw.Text(product['name'] as String, style: normalStyle),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(8),
-                      child: pw.Text(product['category'] as String, style: normalStyle),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(8),
-                      child: pw.Text('${product['stock']}', style: normalStyle),
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(8),
-                      child: pw.Text(
-                        '$currencySymbol${(product['salePrice'] as double).toStringAsFixed(2)}',
-                        style: normalStyle,
-                      ),
-                    ),
-                  ],
-                ),
+              pw.Text(
+                '${AppConstants.appName} · '
+                '${DateFormat('dd.MM.yyyy').format(DateTime.now())}',
+                style: const pw.TextStyle(fontSize: 10, color: muted),
+              ),
+            ],
+          ),
+          pw.SizedBox(height: 16),
+          pw.Row(
+            children: [
+              figure('Ürün', '${products.length}'),
+              figure(
+                'Toplam adet',
+                '${products.fold<int>(0, (s, p) => s + (p['stock'] as int))}',
+              ),
+              figure(
+                'Stok değeri (alış fiyatıyla)',
+                price(products.fold<double>(0, (s, p) => s + valueOf(p))),
               ),
             ],
           ),
           pw.SizedBox(height: 20),
-          pw.Text(
-            'Toplam Ürün Sayısı: ${products.length}',
-            style: boldStyle,
-          ),
-          pw.Text(
-            'Toplam Stok: ${products.fold<int>(0, (sum, p) => sum + (p['stock'] as int))}',
-            style: boldStyle,
+          pw.TableHelper.fromTextArray(
+            headers: ['Ürün', 'Kategori', 'Stok', 'Alış', 'Satış', 'Değer'],
+            data: [
+              for (final p in products)
+                [
+                  p['name'],
+                  p['category'],
+                  '${p['stock']}',
+                  price(p['purchasePrice'] as double),
+                  price(p['salePrice'] as double),
+                  price(valueOf(p)),
+                ],
+            ],
+            border: const pw.TableBorder(
+              horizontalInside: pw.BorderSide(color: line, width: .5),
+              bottom: pw.BorderSide(color: line, width: .5),
+            ),
+            headerStyle: pw.TextStyle(
+              font: boldFont,
+              fontSize: 9,
+              color: PdfColors.white,
+            ),
+            headerDecoration: const pw.BoxDecoration(color: brand),
+            cellStyle: const pw.TextStyle(fontSize: 9),
+            cellPadding:
+                const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            columnWidths: const {
+              0: pw.FlexColumnWidth(3),
+              1: pw.FlexColumnWidth(2),
+              2: pw.FlexColumnWidth(1),
+              3: pw.FlexColumnWidth(1.6),
+              4: pw.FlexColumnWidth(1.6),
+              5: pw.FlexColumnWidth(1.8),
+            },
+            cellAlignments: {
+              for (var i = 0; i < 6; i++)
+                i: i < 2 ? pw.Alignment.centerLeft : pw.Alignment.centerRight,
+            },
           ),
         ],
       ),
@@ -255,10 +253,18 @@ class ExportService {
     return backupPath;
   }
 
+  /// Dosya SQLite imzasını taşıyor mu? Mevcut veriler silinmeden önce bakılır.
+  static bool isDatabase(Uint8List? bytes) {
+    const signature = 'SQLite format 3';
+    return bytes != null &&
+        bytes.length > signature.length &&
+        String.fromCharCodes(bytes, 0, signature.length) == signature;
+  }
+
   // Database Restore (bytes ile - FilePicker withData:true için)
   static Future<void> restoreDatabaseFromBytes(Uint8List backupBytes) async {
-    if (backupBytes.isEmpty) {
-      throw Exception('Yedek dosyası boş');
+    if (!isDatabase(backupBytes)) {
+      throw const FormatException('Geçerli bir yedek dosyası değil');
     }
     
     debugPrint('Yedek dosyası boyutu: ${backupBytes.length} bytes');
@@ -304,18 +310,5 @@ class ExportService {
       debugPrint('Veritabanı yazma hatası: $e');
       throw Exception('Veritabanı yazılamadı: $e');
     }
-  }
-
-  // Database Restore (dosya yolu ile - eski method, uyumluluk için)
-  static Future<void> restoreDatabase(String backupPath) async {
-    final sourceFile = File(backupPath);
-
-    if (!await sourceFile.exists()) {
-      throw Exception('Yedek dosyası bulunamadı');
-    }
-
-    // Dosyayı oku ve bytes method'unu çağır
-    final backupBytes = await sourceFile.readAsBytes();
-    await restoreDatabaseFromBytes(backupBytes);
   }
 }
