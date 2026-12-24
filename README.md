@@ -164,18 +164,10 @@ flutterfire configure
 
 #### Firestore Security Rules
 
-Set up these security rules in Firebase Console > Firestore Database > Rules:
+The security rules are in [`firestore.rules`](firestore.rules): each user can only access their own data. Deploy them to your own Firebase project (this replaces the rules that are live there):
 
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    // Users can only access their own data
-    match /users/{userId}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-  }
-}
+```bash
+firebase deploy --only firestore:rules --project <your-project-id>
 ```
 
 **Note:** The app works in offline mode without Firebase configuration. Cloud sync is optional.
