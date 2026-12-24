@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="SmartStock / Akıllı Stok - Hesap ve veri silme talebi">
     <title>Hesap ve Veri Silme - SmartStock</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         :root {
             --primary-color: #2563EB;
@@ -33,7 +32,7 @@
             text-align: center;
         }
         .header h1 { font-size: 1.75rem; font-weight: 800; margin-bottom: 8px; }
-        .header .subtitle { font-size: 1rem; opacity: 0.9; }
+        .header .subtitle { font-size: 1rem; opacity: 0.9; color: white; }
         .container { max-width: 700px; margin: -24px auto 48px; padding: 0 20px; }
         .content-card {
             background: var(--bg-card);
@@ -116,7 +115,7 @@
                     <li><strong>Hesabı Sil</strong> bölümüne tıklayın</li>
                     <li>Onay için şifrenizi girin ve silme işlemini onaylayın</li>
                 </ol>
-                <p>Bu işlem hesabınızı, Firebase’teki verilerinizi ve uygulama ile ilişkili verileri kalıcı olarak siler.</p>
+                <p>Bu işlem hesabınızı, buluttaki kopyanızı ve o telefondaki kayıtlarınızı kalıcı olarak siler. İnternet bağlantısı gerekir; buluttaki kopya silinemezse hesap da silinmez ve yeniden denemeniz istenir.</p>
             </section>
 
             <section class="section">
@@ -132,9 +131,15 @@
                 <h2>Silinen veriler</h2>
                 <p>Hesap silme işlemiyle birlikte aşağıdakiler kalıcı olarak silinir:</p>
                 <ul style="margin-left: 20px; color: var(--text-secondary);">
-                    <li>Hesap bilgileriniz (e-posta, kimlik doğrulama verileri)</li>
-                    <li>Bulutta saklanan ürün, kategori, marka ve stok verileriniz</li>
-                    <li>Uygulama ile ilişkili diğer kullanıcı verileri</li>
+                    <li>Hesap bilgileriniz (e-posta, kullanıcı adı, şifre)</li>
+                    <li>Buluttaki ürün, kategori, marka, stok hareketi ve fiyat geçmişi kayıtlarınız</li>
+                    <li>Hesabı sildiğiniz telefondaki kayıtlarınız, ürün fotoğraflarınız ve uygulamanın oluşturduğu dosyalar</li>
+                </ul>
+                <h2 style="margin-top: 32px;">Kendiniz silmeniz gerekenler</h2>
+                <ul style="margin-left: 20px; color: var(--text-secondary);">
+                    <li>Paylaştığınız veya kaydettiğiniz yedek, PDF ve Excel dosyaları</li>
+                    <li>Aynı hesapla kullandığınız diğer telefonlardaki kayıtlar</li>
+                    <li>Android'in Google hesabınıza aldığı uygulama yedeği (telefonun yedekleme ayarlarından)</li>
                 </ul>
             </section>
         </div>
