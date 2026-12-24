@@ -92,7 +92,7 @@ class ProductProvider with ChangeNotifier {
     final id = product.id!;
     final now = DateTime.now().toIso8601String();
     final db = await _db.database;
-    await db.transaction((txn) async {
+    final oldPhoto = await db.transaction((txn) async {
       final rows = await txn.query(
         'products',
         where: _activeProduct,
@@ -120,7 +120,9 @@ class ProductProvider with ChangeNotifier {
         );
         await txn.insert('price_history', {...change.toMap(), 'user_id': uid});
       }
+      return old.imagePath == product.imagePath ? null : old.imagePath;
     });
+    if (oldPhoto != null) await _deletePhoto(oldPhoto);
     await loadAllProducts();
   }
 

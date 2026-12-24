@@ -27,7 +27,6 @@ dependencies:
   qr_flutter: ^4.1.0
   excel: ^4.0.6
   pdf: ^3.11.3
-  printing: ^5.14.2
   share_plus: ^12.0.1
   shared_preferences: ^2.3.3
   file_picker: ^8.1.4
@@ -86,6 +85,7 @@ flutter:
   # Assets
   assets:
     - assets/icon/
+    - assets/fonts/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

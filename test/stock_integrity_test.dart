@@ -141,6 +141,17 @@ void main() {
     );
   });
 
+  test('değiştirilen fotoğrafın eskisi silinir, aynı kalan durur', () async {
+    final old = File(p.join(docs.path, 'product_1.jpg'))..writeAsBytesSync([1]);
+    final next = File(p.join(docs.path, 'product_2.jpg'))
+      ..writeAsBytesSync([2]);
+    final id = await products.addProduct(make(photo: old.path));
+    await products.updateProduct(make(photo: old.path)..id = id);
+    expect(old.existsSync(), isTrue);
+    await products.updateProduct(make(photo: next.path)..id = id);
+    expect([old.existsSync(), next.existsSync()], [false, true]);
+  });
+
   test('silinen ürün listeden çıkar, geçmişi yedekte ve bulutta kalır',
       () async {
     final photo = File(p.join(docs.path, 'product_1.jpg'))

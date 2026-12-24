@@ -380,6 +380,15 @@ class AuthProvider with ChangeNotifier {
         await file.delete();
       }
     }
+    // Paylaşım için geçici klasöre yazılan rapor ve yedekler.
+    final temp = await getTemporaryDirectory();
+    await for (final dir in temp.list()) {
+      final name = p.basename(dir.path);
+      if (dir is Directory &&
+          (name == 'ss_export' || name.startsWith('ss_backup_'))) {
+        await dir.delete(recursive: true);
+      }
+    }
   }
 
   Future<bool> sendEmailVerification() async {

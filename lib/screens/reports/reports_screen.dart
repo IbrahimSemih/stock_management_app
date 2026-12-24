@@ -62,14 +62,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Future<void> _export({required bool pdf}) async {
     final uid = context.read<AuthProvider>().user?.uid;
     if (uid == null) return;
+    final l10n = context.l10n;
     setState(() => _exporting = true);
     try {
       final path = pdf
           ? await ExportService.exportToPDF(
               uid,
+              l10n,
               currencySymbol: context.read<SettingsProvider>().currencySymbol,
             )
-          : await ExportService.exportToExcel(uid);
+          : await ExportService.exportToExcel(uid, l10n);
       await ExportService.shareFile(path);
     } catch (e, st) {
       debugPrint('Export error: $e\n$st');
