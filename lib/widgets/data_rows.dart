@@ -170,6 +170,14 @@ String? movementNote(BuildContext context, StockHistory h) {
   return note == 'Initial stock' ? context.tr('initial_stock') : note;
 }
 
+/// Hareketin ürün adı; silinmiş ürün belirtilir.
+String movementProductName(BuildContext context, Product? product) {
+  if (product == null) return context.tr('deleted_product');
+  return product.isDeleted
+      ? '${product.name} (${context.tr('deleted_mark')})'
+      : product.name;
+}
+
 class MovementRow extends StatelessWidget {
   final StockHistory movement;
   final Product? product;
@@ -201,7 +209,7 @@ class MovementRow extends StatelessWidget {
         : context.dateTime(movement.date);
 
     return InkWell(
-      onTap: showProduct && product != null
+      onTap: showProduct && product != null && !product!.isDeleted
           ? () => openProduct(context, product!.id)
           : null,
       child: Padding(
@@ -221,7 +229,7 @@ class MovementRow extends StatelessWidget {
                 children: [
                   Text(
                     showProduct
-                        ? product?.name ?? context.tr('deleted_product')
+                        ? movementProductName(context, product)
                         : note ?? kind,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

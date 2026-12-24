@@ -4,6 +4,9 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/inventory/category_provider.dart';
+import '../../providers/inventory/product_provider.dart';
+import '../../providers/sync_provider.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
 import '../../utils/session.dart';
@@ -14,7 +17,9 @@ import '../../widgets/press_button.dart';
 import 'splash_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  /// Oturum kendiliğinden kapandı; kayıtların durduğu bildirilir.
+  final bool sessionEnded;
+  const LoginScreen({super.key, this.sessionEnded = false});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -83,8 +88,41 @@ class _LoginScreenState extends State<LoginScreen> {
       });
     }
     await loadAllData(context);
+    if (_isLogin) await _offerCloudCopy();
     if (mounted) {
       Navigator.pushReplacementNamed(context, AppConstants.routeDashboard);
+    }
+  }
+
+  /// Cihaz boşsa ve hesabın bulutta kopyası varsa indirmeyi önerir.
+  Future<void> _offerCloudCopy() async {
+    if (!mounted ||
+        context.read<ProductProvider>().products.isNotEmpty ||
+        context.read<CategoryProvider>().categories.isNotEmpty) {
+      return;
+    }
+    final sync = context.read<SyncProvider>();
+    try {
+      final copy = await sync.peek().timeout(const Duration(seconds: 6));
+      if (copy == null || copy.products == 0 || !mounted) return;
+      final ok = await confirm(
+        context,
+        title: context.tr('cloud_copy_found'),
+        message: context
+            .tr('cloud_copy_found_desc')
+            .replaceAll('{count}', '${copy.products}'),
+        action: context.tr('restore'),
+        destructive: false,
+      );
+      if (!ok) return;
+      await sync.restore();
+      if (mounted) await loadAllData(context);
+    } catch (e) {
+      // Girişi engellemez; Ayarlar'dan yeniden denenebilir.
+      debugPrint('Cloud copy error: $e');
+      if (mounted) {
+        showMessage(context, context.tr('cloud_restore_failed'), error: true);
+      }
     }
   }
 
@@ -152,6 +190,22 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                         const SizedBox(height: Gap.xl),
+                        if (widget.sessionEnded) ...[
+                          Container(
+                            padding: const EdgeInsets.all(Gap.m),
+                            decoration: BoxDecoration(
+                              color: context.c.sunken,
+                              borderRadius: BorderRadius.circular(
+                                Radii.control,
+                              ),
+                            ),
+                            child: Text(
+                              context.tr('session_ended'),
+                              style: context.t.bodyMedium,
+                            ),
+                          ),
+                          const SizedBox(height: Gap.xl),
+                        ],
                         if (!_isLogin) ...[
                           TextFormField(
                             autovalidateMode:

@@ -24,7 +24,8 @@ class AppRoutes {
     final Widget page = switch (settings.name) {
       AppConstants.routeSplash => const SplashScreen(),
       AppConstants.routeOnboarding => const OnboardingScreen(),
-      AppConstants.routeLogin => const LoginScreen(),
+      AppConstants.routeLogin =>
+        LoginScreen(sessionEnded: args['sessionEnded'] == true),
       AppConstants.routeDashboard => const MainNavigation(),
       AppConstants.routeProducts =>
         const MainNavigation(initialTab: AppTab.products),

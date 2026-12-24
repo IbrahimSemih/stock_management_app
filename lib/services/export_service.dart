@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:excel/excel.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -14,7 +13,7 @@ class ExportService {
   static final DBHelper _db = DBHelper.instance;
 
   // Excel Export
-  static Future<String> exportToExcel() async {
+  static Future<String> exportToExcel(String uid) async {
     final excel = Excel.createExcel();
     excel.rename(excel.getDefaultSheet()!, 'Ürünler');
     final sheet = excel['Ürünler'];
@@ -33,7 +32,12 @@ class ExportService {
     ]);
 
     // Get products
-    final productRows = await _db.query('products', orderBy: 'name');
+    final productRows = await _db.query(
+      'products',
+      where: 'user_id = ? AND deleted_at IS NULL',
+      whereArgs: [uid],
+      orderBy: 'name',
+    );
     final categoryRows = await _db.query('categories');
 
     final categories = <int, String>{};
@@ -73,7 +77,10 @@ class ExportService {
   }
 
   // PDF Export
-  static Future<String> exportToPDF({String currencySymbol = '₺'}) async {
+  static Future<String> exportToPDF(
+    String uid, {
+    String currencySymbol = '₺',
+  }) async {
     // Türkçe karakter desteği için Google Fonts yükle
     final regularFont = await PdfGoogleFonts.notoSansRegular();
     final boldFont = await PdfGoogleFonts.notoSansBold();
@@ -81,7 +88,12 @@ class ExportService {
     final pdf = pw.Document();
 
     // Get products
-    final productRows = await _db.query('products', orderBy: 'name');
+    final productRows = await _db.query(
+      'products',
+      where: 'user_id = ? AND deleted_at IS NULL',
+      whereArgs: [uid],
+      orderBy: 'name',
+    );
     final categoryRows = await _db.query('categories');
 
     final categories = <int, String>{};
@@ -232,83 +244,5 @@ class ExportService {
   // Share file
   static Future<void> shareFile(String filePath) async {
     await Share.shareXFiles([XFile(filePath)]);
-  }
-
-  // Database Backup
-  static Future<String> backupDatabase() async {
-    final directory = await getApplicationDocumentsDirectory();
-    final dbPath = '${directory.path}/${AppConstants.dbName}';
-    final sourceFile = File(dbPath);
-
-    if (!await sourceFile.exists()) {
-      throw Exception('Veritabanı dosyası bulunamadı');
-    }
-
-    final backupFileName =
-        'smartstock_backup_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.db';
-    final backupPath = '${directory.path}/$backupFileName';
-
-    await sourceFile.copy(backupPath);
-
-    return backupPath;
-  }
-
-  /// Dosya SQLite imzasını taşıyor mu? Mevcut veriler silinmeden önce bakılır.
-  static bool isDatabase(Uint8List? bytes) {
-    const signature = 'SQLite format 3';
-    return bytes != null &&
-        bytes.length > signature.length &&
-        String.fromCharCodes(bytes, 0, signature.length) == signature;
-  }
-
-  // Database Restore (bytes ile - FilePicker withData:true için)
-  static Future<void> restoreDatabaseFromBytes(Uint8List backupBytes) async {
-    if (!isDatabase(backupBytes)) {
-      throw const FormatException('Geçerli bir yedek dosyası değil');
-    }
-    
-    debugPrint('Yedek dosyası boyutu: ${backupBytes.length} bytes');
-    
-    final directory = await getApplicationDocumentsDirectory();
-    final dbPath = '${directory.path}/${AppConstants.dbName}';
-    final targetFile = File(dbPath);
-
-    // Veritabanı bağlantısını kapat
-    try {
-      await _db.closeDatabase();
-      // Bağlantının tamamen kapanması için bekle
-      await Future.delayed(const Duration(milliseconds: 300));
-    } catch (e) {
-      debugPrint('Veritabanı kapatma hatası (devam ediliyor): $e');
-    }
-
-    // Mevcut veritabanı dosyasını sil (varsa)
-    if (await targetFile.exists()) {
-      try {
-        await targetFile.delete();
-        await Future.delayed(const Duration(milliseconds: 100));
-      } catch (e) {
-        debugPrint('Mevcut veritabanı silme hatası: $e');
-        // Dosya kullanımda olabilir, tekrar dene
-        await Future.delayed(const Duration(milliseconds: 500));
-        if (await targetFile.exists()) {
-          try {
-            await targetFile.delete();
-          } catch (e2) {
-            debugPrint('İkinci silme denemesi hatası: $e2');
-            throw Exception('Mevcut veritabanı silinemedi. Uygulamayı yeniden başlatıp tekrar deneyin.');
-          }
-        }
-      }
-    }
-
-    // Yedek dosyasını yaz
-    try {
-      await targetFile.writeAsBytes(backupBytes);
-      debugPrint('Veritabanı geri yüklendi: $dbPath');
-    } catch (e) {
-      debugPrint('Veritabanı yazma hatası: $e');
-      throw Exception('Veritabanı yazılamadı: $e');
-    }
   }
 }

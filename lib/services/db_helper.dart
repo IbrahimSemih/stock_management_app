@@ -3,10 +3,11 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
+import 'user_data.dart';
 
 class DBHelper {
   static const _dbName = 'smartstock.db';
-  static const _dbVersion = 3;
+  static const _dbVersion = 4;
   static Database? _database;
   DBHelper._privateConstructor();
   static final DBHelper instance = DBHelper._privateConstructor();
@@ -33,7 +34,7 @@ class DBHelper {
     return db;
   }
 
-  Future<void> _ensureColumnsExist(Database db) async {
+  Future<void> _ensureColumnsExist(DatabaseExecutor db) async {
     try {
       // products tablosundaki kolonları kontrol et
       final productsTableInfo = await db.rawQuery('PRAGMA table_info(products)');
@@ -67,6 +68,11 @@ class DBHelper {
         }
       }
       
+      // Silinen ürünler geçmişleri için işaretlenerek saklanır.
+      if (!productsColumnNames.contains('deleted_at')) {
+        await db.execute('ALTER TABLE products ADD COLUMN deleted_at TEXT');
+      }
+
       // user_id kolonu yoksa ekle (products)
       if (!productsColumnNames.contains('user_id')) {
         try {
@@ -158,6 +164,10 @@ class DBHelper {
     }
   }
 
+  // Marka adı hesap içinde benzersizdir; iki hesap aynı adı kullanabilir.
+  static const _brandNameIndex =
+      'CREATE UNIQUE INDEX brands_user_name ON brands(user_id, name)';
+
   FutureOr<void> _onCreate(Database db, int version) async {
     await db.execute('''
       CREATE TABLE categories (
@@ -198,9 +208,11 @@ class DBHelper {
     await db.execute('''
       CREATE TABLE brands (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL UNIQUE
+        name TEXT NOT NULL,
+        user_id TEXT
       );
     ''');
+    await db.execute(_brandNameIndex);
 
     await db.execute('''
       CREATE TABLE price_history (
@@ -287,6 +299,30 @@ class DBHelper {
         debugPrint('Migration to version 3 error: $e');
       }
     }
+
+    if (oldVersion < 4) {
+      await _ensureColumnsExist(db);
+      // Marka adındaki hesaplar arası benzersizlik kaldırılır.
+      await db.execute('''
+        CREATE TABLE brands_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          user_id TEXT
+        );
+      ''');
+      await db.execute(
+        'INSERT INTO brands_new (id, name, user_id) '
+        'SELECT id, name, user_id FROM brands',
+      );
+      await db.execute('DROP TABLE brands');
+      await db.execute('ALTER TABLE brands_new RENAME TO brands');
+      await db.execute(_brandNameIndex);
+      // Eski sürümler fiyat geçmişine hesap bilgisi yazmıyordu.
+      await db.execute(
+        'UPDATE price_history SET user_id = (SELECT user_id FROM products '
+        'WHERE products.id = price_history.product_id) WHERE user_id IS NULL',
+      );
+    }
   }
 
   Future<int> insert(String table, Map<String, dynamic> values) async {
@@ -333,40 +369,13 @@ class DBHelper {
     await db.execute(sql);
   }
 
-  // Veritabanı bağlantısını kapat ve sıfırla (restore için)
+  /// Bağlantıyı kapatır; sonraki kullanımda yeniden açılır.
   Future<void> closeDatabase() async {
-    if (_database != null) {
-      await _database!.close();
-      _database = null;
-    }
+    await _database?.close();
+    _database = null;
   }
 
-  /// Belirli bir kullanıcının tüm verilerini siler
-  Future<void> clearUserData(String? userId) async {
-    if (userId == null) {
-      // Kullanıcı ID yoksa, user_id NULL olan veya hiç user_id olmayan tüm verileri sil
-      await delete('products', 'user_id IS NULL OR user_id = ?', ['']);
-      await delete('categories', 'user_id IS NULL OR user_id = ?', ['']);
-      await delete('brands', 'user_id IS NULL OR user_id = ?', ['']);
-      await delete('stock_history', 'user_id IS NULL OR user_id = ?', ['']);
-      try {
-        await delete('price_history', 'user_id IS NULL OR user_id = ?', ['']);
-      } catch (e) {
-        debugPrint('Error clearing price_history: $e');
-      }
-    } else {
-      // Belirli kullanıcının verilerini sil
-      await delete('products', 'user_id = ?', [userId]);
-      await delete('categories', 'user_id = ?', [userId]);
-      await delete('brands', 'user_id = ?', [userId]);
-      await delete('stock_history', 'user_id = ?', [userId]);
-      try {
-        await delete('price_history', 'user_id = ?', [userId]);
-      } catch (e) {
-        debugPrint('Error clearing price_history: $e');
-      }
-    }
-    
-    debugPrint('User data cleared for userId: $userId');
-  }
+  /// Bir hesabın bütün kayıtlarını siler; null, sahipsiz kayıtlardır.
+  Future<void> clearUserData(String? userId) async =>
+      (await database).transaction((txn) => UserData.deleteFor(txn, userId));
 }

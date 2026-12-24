@@ -15,6 +15,9 @@ class Product {
   String createdAt;
   String updatedAt;
 
+  /// Doluysa ürün silinmiştir; yalnızca geçmiş hareketler için tutulur.
+  final String? deletedAt;
+
   Product({
     this.id,
     required this.name,
@@ -29,7 +32,10 @@ class Product {
     this.description,
     required this.createdAt,
     required this.updatedAt,
+    this.deletedAt,
   });
+
+  bool get isDeleted => deletedAt != null;
 
   factory Product.fromMap(Map<String, dynamic> map) => Product(
     id: map['id'] as int?,
@@ -45,6 +51,7 @@ class Product {
     description: map['description'] as String?,
     createdAt: map['created_at'] as String,
     updatedAt: map['updated_at'] as String,
+    deletedAt: map['deleted_at'] as String?,
   );
 
   Map<String, dynamic> toMap() => {

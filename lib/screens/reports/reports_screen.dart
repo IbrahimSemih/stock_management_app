@@ -5,6 +5,7 @@ import '../../providers/inventory/category_provider.dart';
 import '../../providers/inventory/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/stock/stock_history_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../services/export_service.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/formatters.dart';
@@ -59,13 +60,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   Future<void> _export({required bool pdf}) async {
+    final uid = context.read<AuthProvider>().user?.uid;
+    if (uid == null) return;
     setState(() => _exporting = true);
     try {
       final path = pdf
           ? await ExportService.exportToPDF(
+              uid,
               currencySymbol: context.read<SettingsProvider>().currencySymbol,
             )
-          : await ExportService.exportToExcel();
+          : await ExportService.exportToExcel(uid);
       await ExportService.shareFile(path);
     } catch (e, st) {
       debugPrint('Export error: $e\n$st');
@@ -100,9 +104,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     for (final h in moves) {
       volume[h.productId] = (volume[h.productId] ?? 0) + h.amount;
     }
-    final top = volume.entries
-        .where((e) => products.findById(e.key) != null)
-        .toList()
+    final top = volume.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
     final byCategory = <String, double>{};
@@ -208,10 +210,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
             Panel.rows([
               for (final e in top.take(5))
                 _ShareRow(
-                  label: products.findById(e.key)!.name,
+                  label: movementProductName(
+                    context,
+                    products.findAny(e.key),
+                  ),
                   value: '${context.number(e.value)} ${context.tr('piece')}',
                   share: e.value / top.first.value,
-                  onTap: () => openProduct(context, e.key),
+                  onTap: products.findById(e.key) == null
+                      ? null
+                      : () => openProduct(context, e.key),
                 ),
             ]),
           if (values.isNotEmpty) ...[

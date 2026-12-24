@@ -1,9 +1,13 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/constants.dart';
 import '../config/firebase_config.dart';
 import '../services/db_helper.dart';
+import '../services/sync_service.dart';
 
 class AuthProvider with ChangeNotifier {
   FirebaseAuth? _auth;
@@ -17,64 +21,52 @@ class AuthProvider with ChangeNotifier {
   bool get isAuthenticated => _user != null;
   bool get isFirebaseInitialized => _isFirebaseInitialized;
 
-  AuthProvider() {
+  /// Oturumu kullanıcı kapatmadan bitti (ör. şifre başka cihazda değişti).
+  bool _sessionLost = false;
+
+  /// Çıkışı ya da hesap silmeyi kullanıcı başlattı.
+  bool _leaving = false;
+
+  final FirebaseAuth? _givenAuth;
+  final SyncService _sync;
+
+  AuthProvider({FirebaseAuth? auth, SyncService? sync})
+      : _givenAuth = auth,
+        _sync = sync ?? SyncService() {
     _init();
   }
 
-  Future<void> _init() async {
-    // Firebase'in başlatılıp başlatılmadığını kontrol et
+  void _init() {
     try {
-      if (FirebaseConfig.isConfigured) {
-        _auth = FirebaseAuth.instance;
-        _isFirebaseInitialized = true;
+      if (!FirebaseConfig.isConfigured) return;
+      final auth = _auth = _givenAuth ?? FirebaseAuth.instance;
+      _isFirebaseInitialized = true;
+      _user = auth.currentUser;
 
-        // Auth state değişikliklerini dinle
-        _auth!.authStateChanges().listen((User? user) async {
-          final oldUserId = _user?.uid;
-          final newUserId = user?.uid;
-          _user = user;
-          
-          // Kullanıcı değiştiğinde (logout veya farklı hesap girişi) tüm eski verileri temizle
-          if (oldUserId != null && newUserId != oldUserId) {
-            // Eski kullanıcının verilerini temizle
-            await _clearOldUserData(oldUserId);
-            // user_id NULL olan tüm verileri de temizle
-            await _clearOldUserData(null);
-            debugPrint('User changed: cleared data for oldUserId: $oldUserId and NULL user_id');
-          } else if (oldUserId != null && newUserId == null) {
-            // Logout yapıldı - eski kullanıcının verilerini ve NULL verileri temizle
-            await _clearOldUserData(oldUserId);
-            await _clearOldUserData(null);
-            debugPrint('User logged out: cleared data for userId: $oldUserId and NULL user_id');
-          } else if (oldUserId == null && newUserId != null) {
-            // Yeni kullanıcı giriş yaptı - NULL verileri temizle
-            await _clearOldUserData(null);
-            debugPrint('New user logged in: cleared NULL user_id data');
-          }
-          
-          notifyListeners();
-        });
-
-        // Mevcut oturumu kontrol et
-        _user = _auth!.currentUser;
-      }
+      auth.authStateChanges().listen((user) {
+        // Cihazdaki kayıtlar silinmez: kayıtlar hesaba göre ayrıldığından
+        // başkası göremez, sahibi yeniden giriş yapınca geri gelir.
+        if (user == null && _user != null && !_leaving) _sessionLost = true;
+        _user = user;
+        notifyListeners();
+      });
     } catch (e) {
-      // Firebase başlatılmamış, offline mod kullanılacak
       _isFirebaseInitialized = false;
       debugPrint('Firebase not initialized: $e');
     }
-
   }
 
-  /// Eski kullanıcının verilerini temizler
-  Future<void> _clearOldUserData(String? userId) async {
-    try {
-      final dbHelper = DBHelper.instance;
-      await dbHelper.clearUserData(userId);
-      debugPrint('Old user data cleared for userId: $userId');
-    } catch (e) {
-      debugPrint('Error clearing old user data: $e');
-    }
+  /// Oturum kendiliğinden kapandıysa bir kez true döner.
+  bool takeSessionLost() {
+    final lost = _sessionLost;
+    _sessionLost = false;
+    return lost;
+  }
+
+  Future<void> _forgetLogin() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(AppConstants.keyIsLoggedIn, false);
+    await prefs.remove(AppConstants.keyUserEmail);
   }
 
   Future<bool> signInWithEmailPassword(String email, String password) async {
@@ -88,19 +80,7 @@ class AuthProvider with ChangeNotifier {
       _isLoading = true;
       _errorMessage = null;
       notifyListeners();
-
-      // Önce eski kullanıcının verilerini temizle
-      final oldUserId = _user?.uid;
-      if (oldUserId != null) {
-        final dbHelper = DBHelper.instance;
-        await dbHelper.clearUserData(oldUserId);
-        debugPrint('Old user data cleared before sign in for userId: $oldUserId');
-      }
-      
-      // user_id NULL olan tüm verileri de temizle
-      final dbHelper = DBHelper.instance;
-      await dbHelper.clearUserData(null);
-      debugPrint('All NULL user_id data cleared before sign in');
+      _leaving = false;
 
       final userCredential = await _auth!.signInWithEmailAndPassword(
         email: email,
@@ -144,19 +124,7 @@ class AuthProvider with ChangeNotifier {
       _isLoading = true;
       _errorMessage = null;
       notifyListeners();
-
-      // Önce eski kullanıcının verilerini temizle
-      final oldUserId = _user?.uid;
-      if (oldUserId != null) {
-        final dbHelper = DBHelper.instance;
-        await dbHelper.clearUserData(oldUserId);
-        debugPrint('Old user data cleared before register for userId: $oldUserId');
-      }
-      
-      // user_id NULL olan tüm verileri de temizle
-      final dbHelper = DBHelper.instance;
-      await dbHelper.clearUserData(null);
-      debugPrint('All NULL user_id data cleared before register');
+      _leaving = false;
 
       final userCredential = await _auth!.createUserWithEmailAndPassword(
         email: email,
@@ -197,32 +165,26 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  Future<void> signOut() async {
+  /// Oturumu kapatır ve hesabın bu cihazdaki kayıtlarını siler.
+  Future<bool> signOut() async {
+    final userId = _user?.uid;
+    _leaving = true;
     try {
-      final userId = _user?.uid;
-      
-      if (_isFirebaseInitialized && _auth != null) {
-        await _auth!.signOut();
-      }
-      
-      // Kullanıcı çıkış yaptığında tüm yerel verileri temizle
-      final dbHelper = DBHelper.instance;
-      if (userId != null) {
-        await dbHelper.clearUserData(userId);
-        debugPrint('User data cleared on sign out for userId: $userId');
-      }
-      // user_id NULL olan tüm verileri de temizle
-      await dbHelper.clearUserData(null);
-      debugPrint('All NULL user_id data cleared on sign out');
-      
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(AppConstants.keyIsLoggedIn, false);
-      await prefs.remove(AppConstants.keyUserEmail);
+      await _auth?.signOut();
       _user = null;
+      await _forgetLogin();
+      if (userId != null) {
+        await DBHelper.instance.clearUserData(userId);
+        await SyncService.forgetCopy(userId);
+      }
       notifyListeners();
+      return true;
     } catch (e) {
+      debugPrint('Sign out error: $e');
+      _leaving = _user == null;
       _errorMessage = 'error_logout';
       notifyListeners();
+      return false;
     }
   }
 
@@ -303,11 +265,6 @@ class AuthProvider with ChangeNotifier {
     return 'error_generic';
   }
 
-  Future<bool> checkAuthStatus() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(AppConstants.keyIsLoggedIn) ?? false;
-  }
-
   Future<bool> changePassword(
     String currentPassword,
     String newPassword,
@@ -348,46 +305,80 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
+  /// Hesabı, buluttaki kopyayı ve cihazdaki kayıtları siler. Buluttaki kopya
+  /// silinemezse hesap da silinmez; yoksa ona bir daha erişilemez.
   Future<bool> deleteAccount(String password) async {
-    if (!_isFirebaseInitialized || _auth == null || _user == null) {
+    final user = _user;
+    if (!_isFirebaseInitialized || user == null) {
       _errorMessage = 'firebase_not_initialized';
       notifyListeners();
       return false;
     }
 
+    bool fail(String key) {
+      _errorMessage = key;
+      _isLoading = false;
+      _leaving = false;
+      notifyListeners();
+      return false;
+    }
+
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
     try {
-      _isLoading = true;
-      _errorMessage = null;
-      notifyListeners();
-
-      // Firebase'de hesap silme için önce şifre ile yeniden kimlik doğrulama yapılmalı
-      final credential = EmailAuthProvider.credential(
-        email: _user!.email!,
-        password: password,
+      // Firebase, hesabı silmeden önce şifreyi yeniden ister.
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: user.email!, password: password),
       );
-      
-      await _user!.reauthenticateWithCredential(credential);
-      await _user!.delete();
-
-      // Clear local data
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(AppConstants.keyIsLoggedIn, false);
-      await prefs.remove(AppConstants.keyUserEmail);
-      _user = null;
-
-      _isLoading = false;
-      notifyListeners();
-      return true;
+      try {
+        await _sync.deleteAll();
+      } catch (e) {
+        debugPrint('Cloud delete error: $e');
+        return fail('cloud_delete_failed');
+      }
+      _leaving = true;
+      await user.delete();
     } on FirebaseAuthException catch (e) {
-      _errorMessage = _getErrorKey(e.code, e.message ?? '');
-      _isLoading = false;
-      notifyListeners();
-      return false;
+      return fail(_getErrorKey(e.code, e.message ?? ''));
     } catch (e) {
-      _errorMessage = 'error_generic';
-      _isLoading = false;
-      notifyListeners();
-      return false;
+      debugPrint('Delete account error: $e');
+      return fail('error_generic');
+    }
+
+    // Hesap artık yok; yerel temizlikteki bir aksama sonucu değiştirmez.
+    _user = null;
+    try {
+      await _forgetLogin();
+      await _deleteLocalFiles(user.uid);
+      await DBHelper.instance.clearUserData(user.uid);
+    } catch (e) {
+      debugPrint('Local cleanup error: $e');
+    }
+    _isLoading = false;
+    notifyListeners();
+    return true;
+  }
+
+  /// Hesabın ürün fotoğrafları ile dışa aktarılmış rapor ve yedek dosyaları.
+  Future<void> _deleteLocalFiles(String userId) async {
+    final photos = {
+      for (final row in await DBHelper.instance.query(
+        'products',
+        where: 'user_id = ?',
+        whereArgs: [userId],
+      ))
+        if (row['image_path'] case final String path) p.basename(path),
+    };
+    final exported = RegExp(
+      r'^smartstock_(backup_)?\d{8}_\d{6}\.(db|pdf|xlsx)$',
+    );
+    final docs = await getApplicationDocumentsDirectory();
+    await for (final file in docs.list()) {
+      final name = p.basename(file.path);
+      if (file is File && (photos.contains(name) || exported.hasMatch(name))) {
+        await file.delete();
+      }
     }
   }
 

@@ -79,7 +79,7 @@ class BrandProvider with ChangeNotifier {
     // Check if brand is used in products
     final products = await _db.query(
       'products',
-      where: 'brand_id = ? AND user_id = ?',
+      where: 'brand_id = ? AND user_id = ? AND deleted_at IS NULL',
       whereArgs: [id, userId],
     );
     if (products.isNotEmpty) {

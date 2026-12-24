@@ -8,13 +8,11 @@ import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/brand.dart';
 import '../../models/category.dart';
-import '../../models/price_history.dart';
 import '../../models/product.dart';
 import '../../providers/inventory/brand_provider.dart';
 import '../../providers/inventory/category_provider.dart';
 import '../../providers/inventory/product_provider.dart';
 import '../../providers/settings_provider.dart';
-import '../../providers/stock/price_history_provider.dart';
 import '../../providers/stock/stock_history_provider.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
@@ -191,7 +189,6 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
     setState(() => _phase = PressPhase.busy);
 
     final products = context.read<ProductProvider>();
-    final prices = context.read<PriceHistoryProvider>();
     final history = context.read<StockHistoryProvider>();
     final navigator = Navigator.of(context);
     final adjustNote = context.tr('stock_adjustment');
@@ -209,8 +206,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
       categoryId: _categoryId!,
       brandId: _brandId,
       model: optional(_model),
-      // Düzenlemede stok farkı aşağıda bir hareket olarak işlenir.
-      stock: old?.stock ?? stock,
+      stock: stock,
       purchasePrice: parseDecimal(_purchase.text)!,
       salePrice: parseDecimal(_sale.text)!,
       imagePath: _imagePath,
@@ -223,29 +219,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
       if (old == null) {
         await products.addProduct(product, initialStockNote: initialNote);
       } else {
-        await products.updateProduct(product);
-        final diff = stock - old.stock;
-        if (diff != 0) {
-          await products.changeStock(
-            old.id!,
-            diff.abs(),
-            diff > 0 ? AppConstants.stockTypeIn : AppConstants.stockTypeOut,
-            note: adjustNote,
-          );
-        }
-        if (old.purchasePrice != product.purchasePrice ||
-            old.salePrice != product.salePrice) {
-          await prices.addPriceHistory(
-            PriceHistory(
-              productId: old.id!,
-              oldPurchasePrice: old.purchasePrice,
-              newPurchasePrice: product.purchasePrice,
-              oldSalePrice: old.salePrice,
-              newSalePrice: product.salePrice,
-              date: now,
-            ),
-          );
-        }
+        await products.updateProduct(product, stockNote: adjustNote);
       }
       await history.loadHistory();
       if (!mounted) return;

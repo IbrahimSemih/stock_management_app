@@ -12,11 +12,14 @@ import 'providers/sync_provider.dart';
 import 'utils/app_theme.dart';
 import 'utils/constants.dart';
 import 'routes.dart';
+import 'widgets/session_guard.dart';
 import 'widgets/status_bar_wrapper.dart';
 import 'l10n/app_localizations.dart';
 
 class SmartStockApp extends StatelessWidget {
   const SmartStockApp({super.key});
+
+  static final _navigator = GlobalKey<NavigatorState>();
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +44,7 @@ class SmartStockApp extends StatelessWidget {
       child: Consumer<SettingsProvider>(
         builder: (context, settings, _) {
           return MaterialApp(
+            navigatorKey: _navigator,
             title: AppConstants.appName,
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,
@@ -58,7 +62,12 @@ class SmartStockApp extends StatelessWidget {
             onGenerateRoute: AppRoutes.generateRoute,
             builder: (context, child) {
               // Her sayfa için status bar wrapper ile sarmala
-              return StatusBarWrapper(child: child ?? const SizedBox.shrink());
+              return StatusBarWrapper(
+                child: SessionGuard(
+                  navigator: _navigator,
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              );
             },
           );
         },

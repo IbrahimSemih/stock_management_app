@@ -1,13 +1,22 @@
+import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
+import '../../models/price_history.dart';
 import '../../models/product.dart';
 import '../../models/stock_history.dart';
 import '../../services/db_helper.dart';
+import '../../utils/constants.dart';
 
 class ProductProvider with ChangeNotifier {
+  ProductProvider({FirebaseAuth? auth}) : _givenAuth = auth;
+
+  final FirebaseAuth? _givenAuth;
   final DBHelper _db = DBHelper.instance;
   List<Product> _products = [];
+  List<Product> _deleted = [];
   bool _isLoading = false;
 
   List<Product> get products => _products;
@@ -16,10 +25,12 @@ class ProductProvider with ChangeNotifier {
   /// Hafızadaki verileri temizler (kullanıcı değişiminde çağrılır)
   void clearData() {
     _products = [];
+    _deleted = [];
     notifyListeners();
   }
 
-  String? get _currentUserId => FirebaseAuth.instance.currentUser?.uid;
+  String? get _currentUserId =>
+      (_givenAuth ?? FirebaseAuth.instance).currentUser?.uid;
 
   Future<void> loadAllProducts() async {
     _isLoading = true;
@@ -35,114 +46,124 @@ class ProductProvider with ChangeNotifier {
       whereArgs: userId != null ? [userId] : null,
       orderBy: 'name COLLATE NOCASE',
     );
-    _products = rows.map((r) => Product.fromMap(r)).toList();
+    final all = rows.map(Product.fromMap).toList();
+    _products = all.where((p) => !p.isDeleted).toList();
+    _deleted = all.where((p) => p.isDeleted).toList();
     _isLoading = false;
     notifyListeners();
   }
 
+  String get _requireUser {
+    final uid = _currentUserId;
+    // Sahipsiz kayıt hiçbir hesapta görünmez.
+    if (uid == null) throw StateError('No signed-in user');
+    return uid;
+  }
+
+  /// Ürünü ve varsa başlangıç stoğunun hareketini birlikte kaydeder.
   Future<int> addProduct(Product product, {String? initialStockNote}) async {
-    try {
-      final productMap = product.toMap();
-
-      // Veritabanındaki kolonları kontrol et ve sadece mevcut kolonları kullan
-      final db = await _db.database;
-      final tableInfo = await db.rawQuery('PRAGMA table_info(products)');
-      final columnNames = tableInfo.map((row) => row['name'] as String).toSet();
-
-      // Sadece mevcut kolonları içeren bir map oluştur
-      final safeMap = <String, dynamic>{};
-      for (var entry in productMap.entries) {
-        if (columnNames.contains(entry.key)) {
-          safeMap[entry.key] = entry.value;
-        }
-      }
-
-      // user_id ekle
-      final userId = _currentUserId;
-      if (userId != null && columnNames.contains('user_id')) {
-        safeMap['user_id'] = userId;
-      }
-
-      final id = await _db.insert('products', safeMap);
-      // create initial stock history if stock > 0
+    final uid = _requireUser;
+    final db = await _db.database;
+    final id = await db.transaction((txn) async {
+      final id = await txn.insert('products', {
+        ...product.toMap(),
+        'user_id': uid,
+      });
       if (product.stock > 0) {
-        final hist = StockHistory(
-          productId: id,
-          type: 'IN',
-          amount: product.stock,
-          date: product.createdAt,
-          note: initialStockNote,
+        await _addMovement(
+          txn,
+          uid,
+          id,
+          product.stock,
+          product.createdAt,
+          initialStockNote,
         );
-        final histMap = hist.toMap();
-        if (userId != null) {
-          final histTableInfo = await db.rawQuery(
-            'PRAGMA table_info(stock_history)',
-          );
-          final histColumnNames = histTableInfo
-              .map((row) => row['name'] as String)
-              .toSet();
-          if (histColumnNames.contains('user_id')) {
-            histMap['user_id'] = userId;
-          }
-        }
-        await _db.insert('stock_history', histMap);
       }
-      await loadAllProducts();
       return id;
-    } catch (e) {
-      debugPrint('addProduct error: $e');
-      rethrow;
-    }
-  }
-
-  Future<int> updateProduct(Product product) async {
-    try {
-      final updatedAt = DateTime.now().toIso8601String();
-      product.updatedAt = updatedAt;
-
-      final productMap = product.toMap();
-
-      // Veritabanındaki kolonları kontrol et ve sadece mevcut kolonları kullan
-      final db = await _db.database;
-      final tableInfo = await db.rawQuery('PRAGMA table_info(products)');
-      final columnNames = tableInfo.map((row) => row['name'] as String).toSet();
-
-      // Sadece mevcut kolonları içeren bir map oluştur
-      final safeMap = <String, dynamic>{};
-      for (var entry in productMap.entries) {
-        if (entry.key == 'id') continue; // id'yi dahil etme
-        if (columnNames.contains(entry.key)) {
-          safeMap[entry.key] = entry.value;
-        }
-      }
-
-      final res = await _db.update('products', safeMap, 'id = ?', [product.id]);
-      await loadAllProducts();
-      return res;
-    } catch (e) {
-      debugPrint('updateProduct error: $e');
-      rethrow;
-    }
-  }
-
-  Future<int> deleteProduct(int id) async {
-    final userId = _currentUserId;
-    if (userId == null) return 0;
-
-    // delete histories first to maintain referential cleanliness
-    await _db.delete('stock_history', 'product_id = ? AND user_id = ?', [
-      id,
-      userId,
-    ]);
-    await _db.delete('price_history', 'product_id = ?', [id]);
-    final res = await _db.delete('products', 'id = ? AND user_id = ?', [
-      id,
-      userId,
-    ]);
+    });
     await loadAllProducts();
-    return res;
+    return id;
   }
 
+  /// Ürün bilgilerini, stok farkının hareketini ve fiyat değişikliğini tek
+  /// işlemde kaydeder; biri yazılamazsa hiçbiri yazılmaz.
+  Future<void> updateProduct(Product product, {String? stockNote}) async {
+    final uid = _requireUser;
+    final id = product.id!;
+    final now = DateTime.now().toIso8601String();
+    final db = await _db.database;
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'products',
+        where: _activeProduct,
+        whereArgs: [id, uid],
+      );
+      if (rows.isEmpty) throw StateError('Product not found');
+      final old = Product.fromMap(rows.first);
+      await txn.update(
+        'products',
+        {...product.toMap()..remove('id'), 'updated_at': now},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      final diff = product.stock - old.stock;
+      if (diff != 0) await _addMovement(txn, uid, id, diff, now, stockNote);
+      if (old.purchasePrice != product.purchasePrice ||
+          old.salePrice != product.salePrice) {
+        final change = PriceHistory(
+          productId: id,
+          oldPurchasePrice: old.purchasePrice,
+          newPurchasePrice: product.purchasePrice,
+          oldSalePrice: old.salePrice,
+          newSalePrice: product.salePrice,
+          date: now,
+        );
+        await txn.insert('price_history', {...change.toMap(), 'user_id': uid});
+      }
+    });
+    await loadAllProducts();
+  }
+
+  /// Ürünü listeden kaldırır. Kaydı "silindi" olarak kalır; böylece geçmiş
+  /// hareketler ürünün adıyla birlikte raporlarda görünmeye devam eder.
+  Future<void> deleteProduct(int id) async {
+    final uid = _requireUser;
+    final now = DateTime.now().toIso8601String();
+    final db = await _db.database;
+    final photo = await db.transaction((txn) async {
+      final rows = await txn.query(
+        'products',
+        where: _activeProduct,
+        whereArgs: [id, uid],
+      );
+      if (rows.isEmpty) return null;
+      await txn.update(
+        'products',
+        {'deleted_at': now, 'updated_at': now, 'image_path': null},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      return rows.first['image_path'] as String?;
+    });
+    if (photo != null) await _deletePhoto(photo);
+    await loadAllProducts();
+  }
+
+  /// Yalnızca uygulamanın kendi klasöründeki kopyayı siler.
+  Future<void> _deletePhoto(String path) async {
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      final file = File(path);
+      if (p.isWithin(docs.path, path) && await file.exists()) {
+        await file.delete();
+      }
+    } catch (e) {
+      debugPrint('Photo cleanup error: $e');
+    }
+  }
+
+  /// Stoğu değiştirir ve hareketi kaydeder; ikisi tek işlemdir.
+  /// [type]: "IN" ya da "OUT".
   Future<void> changeStock(
     int productId,
     int amount,
@@ -150,57 +171,57 @@ class ProductProvider with ChangeNotifier {
     String? note,
     DateTime? date,
   }) async {
-    // type: "IN" or "OUT"
+    final uid = _requireUser;
     final now = DateTime.now().toIso8601String();
-    final userId = _currentUserId;
-    final productRows = await _db.query(
-      'products',
-      where: userId != null ? 'id = ? AND user_id = ?' : '1 = 0',
-      whereArgs: userId != null ? [productId, userId] : null,
-    );
-    if (productRows.isEmpty) return;
-    final product = Product.fromMap(productRows.first);
-    final newStock = type == 'IN'
-        ? product.stock + amount
-        : product.stock - amount;
-    await _db.update(
-      'products',
-      {'stock': newStock, 'updated_at': now},
-      'id = ?',
-      [productId],
-    );
-
-    final hist = StockHistory(
-      productId: productId,
-      type: type,
-      amount: amount,
-      date: date?.toIso8601String() ?? now,
-      note: note,
-    );
-    final histMap = hist.toMap();
-    if (userId != null) {
-      final db = await _db.database;
-      final histTableInfo = await db.rawQuery(
-        'PRAGMA table_info(stock_history)',
+    final change = type == AppConstants.stockTypeIn ? amount : -amount;
+    final db = await _db.database;
+    await db.transaction((txn) async {
+      final changed = await txn.rawUpdate(
+        'UPDATE products SET stock = stock + ?, updated_at = ? '
+        'WHERE $_activeProduct',
+        [change, now, productId, uid],
       );
-      final histColumnNames = histTableInfo
-          .map((row) => row['name'] as String)
-          .toSet();
-      if (histColumnNames.contains('user_id')) {
-        histMap['user_id'] = userId;
-      }
-    }
-    await _db.insert('stock_history', histMap);
+      if (changed == 0) throw StateError('Product not found');
+      await _addMovement(
+        txn,
+        uid,
+        productId,
+        change,
+        date?.toIso8601String() ?? now,
+        note,
+      );
+    });
     await loadAllProducts();
   }
 
-  Product? findById(int? id) {
-    if (id == null) return null;
-    try {
-      return _products.firstWhere((p) => p.id == id);
-    } catch (e) {
-      return null;
-    }
-  }
-}
+  static const _activeProduct = 'id = ? AND user_id = ? AND deleted_at IS NULL';
 
+  Future<void> _addMovement(
+    Transaction txn,
+    String uid,
+    int productId,
+    int change,
+    String date,
+    String? note,
+  ) =>
+      txn.insert('stock_history', {
+        ...StockHistory(
+          productId: productId,
+          type: change > 0
+              ? AppConstants.stockTypeIn
+              : AppConstants.stockTypeOut,
+          amount: change.abs(),
+          date: date,
+          note: note,
+        ).toMap(),
+        'user_id': uid,
+      });
+
+  /// Listedeki ürün; silinmişse null.
+  Product? findById(int? id) =>
+      _products.where((p) => p.id == id).firstOrNull;
+
+  /// Geçmiş kayıtlar için: silinmiş ürünleri de bulur.
+  Product? findAny(int? id) =>
+      findById(id) ?? _deleted.where((p) => p.id == id).firstOrNull;
+}

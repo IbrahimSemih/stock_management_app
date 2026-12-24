@@ -150,7 +150,7 @@ class _StockHistoryScreenState extends State<StockHistoryScreen> {
                               children: [
                                 MovementRow(
                                   h,
-                                  product: products.findById(h.productId),
+                                  product: products.findAny(h.productId),
                                   showProduct: widget.productId == null,
                                   timeOnly: true,
                                 ),

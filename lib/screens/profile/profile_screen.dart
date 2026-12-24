@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/sync_provider.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
 import '../../utils/formatters.dart';
@@ -137,6 +138,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
     }
     if (widget.deleting) {
       clearAllData(context);
+      context.read<SyncProvider>().reset();
       showMessage(context, context.tr('account_deleted'));
       Navigator.pushNamedAndRemoveUntil(
         context,
