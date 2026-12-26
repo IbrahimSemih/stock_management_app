@@ -9,6 +9,7 @@ plugins {
 
     // Firebase / Google Services
     id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
 }
 
 // ============================================
@@ -65,6 +66,12 @@ android {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")
+            }
+
+            // Derleme internet istemesin ve dışarı dosya göndermesin. Dart hata
+            // konumları bu dosya olmadan da okunur.
+            configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
+                mappingFileUploadEnabled = false
             }
 
             // Kod küçültme ve obfuscation

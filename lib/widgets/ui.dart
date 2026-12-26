@@ -251,7 +251,7 @@ class ProductImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget onError(BuildContext _, Object __, StackTrace? ___) => fallback;
+    Widget onError(BuildContext _, Object _, StackTrace? _) => fallback;
     return path.startsWith('http')
         ? Image.network(path, fit: BoxFit.cover, errorBuilder: onError)
         : Image.file(File(path), fit: BoxFit.cover, errorBuilder: onError);

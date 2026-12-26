@@ -154,7 +154,7 @@ class UserData {
   /// [uid] hesabının bütün kayıtlarını siler; null, sahipsiz kayıtlardır.
   static Future<void> deleteFor(Transaction txn, String? uid) async {
     final mine = uid == null ? 'user_id IS NULL' : 'user_id = ?';
-    final args = [if (uid != null) uid];
+    final args = [?uid];
     for (final table in ['stock_history', 'price_history']) {
       await txn.delete(
         table,

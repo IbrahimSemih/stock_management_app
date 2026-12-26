@@ -365,4 +365,6 @@ const Map<String, String> appEn = {
   'cloud_pending': 'Changes are waiting to be uploaded',
   'cloud_needs_decision': 'The cloud has a different copy. Tap to choose which one to keep.',
   'logout_pending_warning': 'Your latest changes could not be uploaded. If you log out, they will be lost.',
+  'crash_reports': 'Crash reports',
+  'crash_reports_desc': 'Reports unexpected errors. Your records are not included.',
 };

@@ -6,6 +6,7 @@ import '../../models/product.dart';
 import '../../providers/inventory/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/stock/stock_history_provider.dart';
+import '../../services/crash_reports.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
 import '../../utils/formatters.dart';
@@ -120,8 +121,8 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
         '${product.name}: ${context.tr('new_stock')} $after',
       );
       navigator.pop();
-    } catch (e) {
-      debugPrint('Stock entry error: $e');
+    } catch (e, st) {
+      CrashReports.record(e, st);
       if (!mounted) return;
       setState(() {
         _phase = PressPhase.idle;
@@ -508,7 +509,7 @@ class _ProductPickerState extends State<_ProductPicker> {
                   )
                 : ListView.separated(
                     itemCount: list.length,
-                    separatorBuilder: (_, __) => const Divider(indent: 72),
+                    separatorBuilder: (_, _) => const Divider(indent: 72),
                     itemBuilder: (_, i) => ProductRow(
                       list[i],
                       onTap: () => Navigator.pop(context, list[i].id),

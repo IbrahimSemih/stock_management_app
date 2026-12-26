@@ -5,7 +5,6 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/constants.dart';
-import '../config/firebase_config.dart';
 import '../services/db_helper.dart';
 import '../services/sync_service.dart';
 import 'settings_provider.dart';
@@ -40,7 +39,6 @@ class AuthProvider with ChangeNotifier {
 
   void _init() {
     try {
-      if (!FirebaseConfig.isConfigured) return;
       final auth = _auth = _givenAuth ?? FirebaseAuth.instance;
       _isFirebaseInitialized = true;
       _user = auth.currentUser;

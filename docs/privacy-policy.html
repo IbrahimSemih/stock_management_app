@@ -498,6 +498,8 @@
                         <h4>🔧 Teknik Veriler (Google bileşenleri)</h4>
                         <ul>
                             <li>Oturum açarken IP adresi ve cihaz/yazılım bilgisi (Firebase)</li>
+                            <li>Uygulama beklenmedik bir hata verirse hata türü ve kod konumu, cihaz modeli, sistem ve
+                                uygulama sürümü, rastgele üretilen bir kurulum kimliği (Crashlytics)</li>
                             <li>Barkod okuyucunun cihaz modeli, uygulama sürümü ve performans ölçümleri (ML Kit)</li>
                         </ul>
                     </div>
@@ -518,6 +520,7 @@
                     <li><strong>Stok yönetimi:</strong> Ürünlerinizi, stok hareketlerinizi ve düşük stok uyarılarını göstermek</li>
                     <li><strong>Raporlama:</strong> PDF ve Excel dosyalarını telefonunuzda oluşturmak</li>
                     <li><strong>Bulut kopyası:</strong> Açarsanız kayıtlarınızın kopyasını saklamak ve geri yüklemek</li>
+                    <li><strong>Hata raporları:</strong> Uygulamadaki hataları bulup düzeltmek</li>
                     <li><strong>Yasal yükümlülükler:</strong> Yasaların gerektirdiği hallerde yükümlülükleri yerine getirmek</li>
                 </ul>
                 <p>Verileriniz reklam, profil çıkarma veya kullanım analizi için kullanılmaz.</p>
@@ -561,7 +564,8 @@
 
                 <h3>4.5 Ne kadar süre</h3>
                 <p>
-                    Hesap bilgileriniz ve bulut kopyanız, hesabınızı silene kadar saklanır. Google, silinen hesap
+                    Hesap bilgileriniz ve bulut kopyanız, hesabınızı silene kadar saklanır. Hata raporlarını Google
+                    90 gün saklar. Google, silinen hesap
                     verilerini kendi yedeklerinden bir süre sonra temizler; süreler Google'ın politikasında yazar.
                 </p>
             </section>
@@ -577,6 +581,8 @@
                     <li><strong>Firebase Authentication:</strong> Hesap zorunlu olduğu için her kullanıcıda çalışır.
                         E-posta, kullanıcı adı ve şifrenizi, güvenlik amacıyla da IP adresi ve cihaz/yazılım bilgisini işler</li>
                     <li><strong>Cloud Firestore:</strong> Yalnızca bulut kopyasını açarsanız kayıtlarınızı saklar</li>
+                    <li><strong>Firebase Crashlytics:</strong> Beklenmedik hataları bildirir. Ürün, stok ve hesap
+                        bilgileriniz rapora eklenmez. Ayarlar &gt; Hata raporları ile kapatabilirsiniz</li>
                     <li><strong>ML Kit:</strong> Barkod okuyucudur. Görüntüyü ve okunan kodu göndermez; cihaz ve
                         performans ölçümlerini Google'a iletebilir</li>
                 </ul>

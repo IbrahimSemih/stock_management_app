@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../l10n/app_localizations.dart';
@@ -9,6 +10,7 @@ import '../../providers/settings_provider.dart';
 import '../../providers/sync_provider.dart';
 import '../../services/inventory_repository.dart';
 import '../../services/backup_service.dart';
+import '../../services/crash_reports.dart';
 import '../../services/export_service.dart';
 import '../../services/sync_service.dart';
 import '../../utils/app_theme.dart';
@@ -109,6 +111,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (value != null && value >= 0) return s.setLowStockThreshold(value);
     if (mounted) {
       showMessage(context, context.tr('enter_valid_quantity'), error: true);
+    }
+  }
+
+  String? _version;
+  bool _reports = true;
+
+  @override
+  void initState() {
+    super.initState();
+    CrashReports.isEnabled().then((on) {
+      if (mounted) setState(() => _reports = on);
+    });
+    PackageInfo.fromPlatform().then((info) {
+      if (mounted) setState(() => _version = info.version);
+    }, onError: (Object e) => debugPrint('Version error: $e'));
+  }
+
+  Future<void> _setReports(bool on) async {
+    setState(() => _reports = on);
+    try {
+      await CrashReports.setEnabled(on);
+    } catch (e) {
+      debugPrint('Crash report setting error: $e');
     }
   }
 
@@ -223,8 +248,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _restore() async {
     final uid = _uid;
     // Yedekler için standart bir dosya türü olmadığından tümü gösterilir.
-    final result = await FilePicker.platform.pickFiles(type: FileType.any);
-    final path = result?.files.single.path;
+    final path = (await FilePicker.pickFile())?.path;
     if (path == null || uid == null || !mounted) return;
     await _run(() async {
       final Backup backup;
@@ -463,9 +487,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onTap: () => _open(AppConstants.termsOfServiceUrl),
               ),
               ActionRow(
+                icon: Icons.bug_report_outlined,
+                title: context.tr('crash_reports'),
+                subtitle: context.tr('crash_reports_desc'),
+                onTap: () => _setReports(!_reports),
+                trailing: Switch(value: _reports, onChanged: _setReports),
+              ),
+              ActionRow(
                 icon: Icons.info_outline,
                 title: context.tr('version'),
-                value: AppConstants.appVersion,
+                value: _version,
               ),
             ], indent: 54),
             const SizedBox(height: Gap.xl),

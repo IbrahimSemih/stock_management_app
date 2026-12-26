@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'app.dart';
-import 'config/firebase_config.dart';
+import 'firebase_options.dart';
+import 'services/crash_reports.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,16 +24,16 @@ void main() async {
     overlays: [SystemUiOverlay.top, SystemUiOverlay.bottom],
   );
 
-  // Initialize Firebase (optional - wrapped in try-catch if Firebase won't be used)
-  if (FirebaseConfig.isConfigured) {
-    try {
-      await Firebase.initializeApp();
-      debugPrint('Firebase initialized successfully');
-    } catch (e) {
-      // Continue if Firebase is not configured
-      debugPrint('Firebase initialization failed: $e');
-      debugPrint('App will run in offline mode');
-    }
+  try {
+    // Android ayarları google-services.json dosyasından gelir.
+    await Firebase.initializeApp(
+      options: defaultTargetPlatform == TargetPlatform.iOS
+          ? DefaultFirebaseOptions.ios
+          : null,
+    );
+    await CrashReports.start();
+  } catch (e) {
+    debugPrint('Firebase initialization failed: $e');
   }
 
   runApp(const SmartStockApp());

@@ -365,4 +365,6 @@ const Map<String, String> appTr = {
   'cloud_pending': 'Yüklenmeyi bekleyen değişiklikler var',
   'cloud_needs_decision': 'Bulutta farklı bir kopya var. Hangisinin kalacağını seçmek için dokunun.',
   'logout_pending_warning': 'Dikkat: Son değişiklikleriniz buluta yüklenemedi. Çıkarsanız bunlar kaybolur.',
+  'crash_reports': 'Hata raporları',
+  'crash_reports_desc': 'Beklenmeyen hataları bildirir. Kayıtlarınız rapora eklenmez.',
 };

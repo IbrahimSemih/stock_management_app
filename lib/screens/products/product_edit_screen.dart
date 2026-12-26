@@ -14,6 +14,7 @@ import '../../providers/inventory/category_provider.dart';
 import '../../providers/inventory/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/stock/stock_history_provider.dart';
+import '../../services/crash_reports.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
 import '../../utils/formatters.dart';
@@ -271,7 +272,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
       );
       navigator.pop();
     } catch (e, st) {
-      debugPrint('Product save error: $e\n$st');
+      CrashReports.record(e, st);
       if (!mounted) return;
       setState(() => _phase = PressPhase.idle);
       showMessage(context, context.tr('save_failed'), error: true);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/crash_reports.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
 import '../../utils/session.dart';
@@ -40,7 +41,7 @@ class _SplashScreenState extends State<SplashScreen> {
         }
       }
     } catch (e, st) {
-      debugPrint('Splash error: $e\n$st');
+      CrashReports.record(e, st);
       loadFailed = true;
     }
     if (!mounted) return;

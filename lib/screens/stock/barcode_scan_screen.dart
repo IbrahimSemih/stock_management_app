@@ -127,7 +127,7 @@ class _BarcodeScanScreenState extends State<BarcodeScanScreen> {
                     ),
                   ),
                 ),
-                overlayBuilder: (_, __) => const Center(child: ScanFrame()),
+                overlayBuilder: (_, _) => const Center(child: ScanFrame()),
               ),
             ),
             SafeArea(

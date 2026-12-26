@@ -1,7 +1,6 @@
 class AppConstants {
   // App Info
   static const String appName = 'SmartStock';
-  static const String appVersion = '1.0.0';
 
   // Shared Preferences Keys
   static const String keyOnboardingCompleted = 'onboarding_completed';
@@ -13,10 +12,6 @@ class AppConstants {
   // Stock Types
   static const String stockTypeIn = 'IN';
   static const String stockTypeOut = 'OUT';
-
-  // Date Format
-  static const String dateFormat = 'dd/MM/yyyy';
-  static const String dateTimeFormat = 'dd/MM/yyyy HH:mm';
 
   // Routes
   static const String routeSplash = '/';

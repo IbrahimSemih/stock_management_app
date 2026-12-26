@@ -8,7 +8,6 @@ class SettingsProvider with ChangeNotifier {
   static const String _currencySymbolKey = 'currency_symbol';
   static const String _lowStockThresholdKey = 'low_stock_threshold';
   static const String _notificationsEnabledKey = 'notifications_enabled';
-  static const String _lowStockAlertsKey = 'low_stock_alerts';
 
   ThemeMode _themeMode = ThemeMode.system;
   Locale _locale = const Locale('tr', 'TR');
@@ -16,7 +15,6 @@ class SettingsProvider with ChangeNotifier {
   String _currencySymbol = '₺';
   int _lowStockThreshold = 10;
   bool _notificationsEnabled = true;
-  bool _lowStockAlertsEnabled = true;
 
   // Getters
   ThemeMode get themeMode => _themeMode;
@@ -25,7 +23,6 @@ class SettingsProvider with ChangeNotifier {
   String get currencySymbol => _currencySymbol;
   int get lowStockThreshold => _lowStockThreshold;
   bool get notificationsEnabled => _notificationsEnabled;
-  bool get lowStockAlertsEnabled => _lowStockAlertsEnabled;
 
   /// Uygulama dilinin kodu; ayarlar yüklenmeden de okunabilir.
   static Future<String> savedLanguage() async =>
@@ -52,7 +49,6 @@ class SettingsProvider with ChangeNotifier {
 
     // Notifications
     _notificationsEnabled = prefs.getBool(_notificationsEnabledKey) ?? true;
-    _lowStockAlertsEnabled = prefs.getBool(_lowStockAlertsKey) ?? true;
 
     notifyListeners();
   }
@@ -97,19 +93,6 @@ class SettingsProvider with ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_notificationsEnabledKey, enabled);
     notifyListeners();
-  }
-
-  /// Set low stock alerts enabled
-  Future<void> setLowStockAlertsEnabled(bool enabled) async {
-    _lowStockAlertsEnabled = enabled;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_lowStockAlertsKey, enabled);
-    notifyListeners();
-  }
-
-  /// Format price with currency symbol
-  String formatPrice(double price) {
-    return '$_currencySymbol${price.toStringAsFixed(2)}';
   }
 
   /// Available currencies

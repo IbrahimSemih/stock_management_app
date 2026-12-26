@@ -7,6 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/inventory/category_provider.dart';
 import '../../providers/inventory/product_provider.dart';
 import '../../providers/sync_provider.dart';
+import '../../services/crash_reports.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
 import '../../utils/session.dart';
@@ -97,7 +98,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await loadAllData(context);
     } catch (e, st) {
-      debugPrint('Load error: $e\n$st');
+      CrashReports.record(e, st);
       if (!mounted) return;
       // Hesap hazır; aynı bilgilerle giriş yüklemeyi yeniden dener.
       return setState(() {

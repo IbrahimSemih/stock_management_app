@@ -51,7 +51,7 @@ class ProductProvider with ChangeNotifier {
     }
     _show(
       sortedByName(
-        [...all.where((p) => p.id != id), if (fresh != null) fresh],
+        [...all.where((p) => p.id != id), ?fresh],
         (p) => p.name,
       ),
     );

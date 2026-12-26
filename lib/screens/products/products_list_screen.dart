@@ -369,7 +369,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
         child: ListView.separated(
           padding: const EdgeInsets.only(bottom: 88),
           itemCount: list.length,
-          separatorBuilder: (_, __) => const Divider(indent: 72),
+          separatorBuilder: (_, _) => const Divider(indent: 72),
           itemBuilder: (_, i) => ProductRow(
             list[i],
             onLongPress: () => showProductActions(context, list[i]),

@@ -7,6 +7,7 @@ import '../../providers/settings_provider.dart';
 import '../../providers/stock/stock_history_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/export_service.dart';
+import '../../services/crash_reports.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
 import '../../utils/formatters.dart';
@@ -78,7 +79,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           : await ExportService.exportToExcel(uid, l10n);
       await ExportService.shareFile(path);
     } catch (e, st) {
-      debugPrint('Export error: $e\n$st');
+      CrashReports.record(e, st);
       if (mounted) {
         showMessage(
           context,

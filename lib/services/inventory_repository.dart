@@ -56,7 +56,7 @@ class InventoryRepository {
     if (uid == null) return const [];
     return (await _db).query(
       table,
-      where: ['user_id = ?', if (where != null) where].join(' AND '),
+      where: ['user_id = ?', ?where].join(' AND '),
       whereArgs: [uid, ...args],
       orderBy: orderBy,
     );
