@@ -11,7 +11,7 @@ import 'user_data.dart';
 /// başarısız olursa veritabanı eski halinde kalır ve hata gizlenmez.
 class DBHelper {
   static const _dbName = 'smartstock.db';
-  static const _dbVersion = 5;
+  static const _dbVersion = 6;
   static Future<Database>? _opening;
   DBHelper._privateConstructor();
   static final DBHelper instance = DBHelper._privateConstructor();
@@ -93,6 +93,7 @@ class DBHelper {
         brand_id INTEGER,
         model TEXT,
         stock INTEGER NOT NULL DEFAULT 0,
+        min_stock INTEGER,
         purchase_price REAL NOT NULL DEFAULT 0,
         sale_price REAL NOT NULL DEFAULT 0,
         image_path TEXT,
@@ -172,6 +173,9 @@ class DBHelper {
       for (final sql in _indexes) {
         await db.execute(sql);
       }
+    }
+    if (from < 6) {
+      await _addMissing(db, 'products', const ['min_stock INTEGER']);
     }
   }
 

@@ -9,9 +9,16 @@ StockLevel stockLevel(int stock, int threshold) {
   return stock <= threshold ? StockLevel.low : StockLevel.ok;
 }
 
-/// Eşik altındaki ürünler; stoğu en az olan önce.
-List<Product> productsNeedingStock(List<Product> products, int threshold) =>
-    products.where((p) => p.stock <= threshold).toList()
+/// Ürünün eşiği; kendisine özel eşiği yoksa [general].
+int thresholdOf(Product product, int general) => product.minStock ?? general;
+
+StockLevel levelOf(Product product, int general) =>
+    stockLevel(product.stock, thresholdOf(product, general));
+
+/// Eşiğine inen ve tükenen ürünler; stoğu en az olan önce. [general], özel
+/// eşiği olmayan ürünlerin eşiğidir.
+List<Product> productsNeedingStock(List<Product> products, int general) =>
+    products.where((p) => levelOf(p, general) != StockLevel.ok).toList()
       ..sort((a, b) => a.stock.compareTo(b.stock));
 
 double stockCost(Iterable<Product> products) =>

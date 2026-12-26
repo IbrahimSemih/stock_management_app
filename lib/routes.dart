@@ -7,6 +7,7 @@ import 'screens/home/alerts_screen.dart';
 import 'screens/inventory/catalog_screen.dart';
 import 'screens/products/product_detail_screen.dart';
 import 'screens/products/product_edit_screen.dart';
+import 'screens/products/product_import_screen.dart';
 import 'screens/profile/profile_screen.dart';
 import 'screens/profile/settings_screen.dart';
 import 'screens/stock/barcode_scan_screen.dart';
@@ -41,6 +42,7 @@ class AppRoutes {
           productId: productId,
           barcode: args['barcode'] as String?,
         ),
+      AppConstants.routeProductImport => const ProductImportScreen(),
       AppConstants.routeBarcodeScan =>
         BarcodeScanScreen(pickOnly: args['pick'] == true),
       AppConstants.routeStockEntry => StockEntryScreen(

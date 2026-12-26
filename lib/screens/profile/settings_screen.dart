@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/inventory/product_provider.dart';
+import '../../providers/reminder_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/sync_provider.dart';
 import '../../services/inventory_repository.dart';
@@ -112,6 +113,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) {
       showMessage(context, context.tr('enter_valid_quantity'), error: true);
     }
+  }
+
+  Future<void> _setReminder(bool on) async {
+    if (!on) {
+      return context.read<SettingsProvider>().setReminderEnabled(false);
+    }
+    var allowed = false;
+    try {
+      allowed = await context.read<ReminderProvider>().enable();
+    } catch (e) {
+      debugPrint('Reminder permission error: $e');
+    }
+    if (!allowed && mounted) {
+      showMessage(context, context.tr('reminder_not_allowed'), error: true);
+    }
+  }
+
+  Future<void> _pickReminderTime(SettingsProvider s) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: s.reminderMinutes ~/ 60,
+        minute: s.reminderMinutes % 60,
+      ),
+    );
+    if (picked == null) return;
+    await s.setReminderMinutes(picked.hour * 60 + picked.minute);
   }
 
   String? _version;
@@ -304,8 +332,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await SyncService.forgetCopy(uid);
       await repository.clear();
       if (!mounted) return;
-      clearAllData(context);
-      showMessage(context, context.tr('data_cleared'));
+      await loadAllData(context);
+      if (mounted) showMessage(context, context.tr('data_cleared'));
     }, 'error_generic');
   }
 
@@ -429,6 +457,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onChanged: s.setNotificationsEnabled,
                 ),
               ),
+              ActionRow(
+                icon: Icons.alarm,
+                title: context.tr('daily_reminder'),
+                subtitle: context.tr('daily_reminder_desc'),
+                onTap: () => _setReminder(!s.reminderEnabled),
+                trailing: Switch(
+                  value: s.reminderEnabled,
+                  onChanged: _setReminder,
+                ),
+              ),
+              if (s.reminderEnabled)
+                ActionRow(
+                  icon: Icons.schedule,
+                  title: context.tr('reminder_time'),
+                  subtitle: context.tr('reminder_time_desc'),
+                  value: context.clock(
+                    DateTime(2026, 1, 1, 0, s.reminderMinutes),
+                  ),
+                  onTap: () => _pickReminderTime(s),
+                ),
             ], indent: 54),
             SectionTitle(context.tr('appearance')),
             Panel.rows([
@@ -455,6 +503,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             SectionTitle(context.tr('data_management')),
             Panel.rows([
               if (user != null) ..._syncRows(),
+              ActionRow(
+                icon: Icons.playlist_add,
+                title: context.tr('import_products'),
+                subtitle: context.tr('import_products_desc'),
+                onTap: () => Navigator.pushNamed(
+                  context,
+                  AppConstants.routeProductImport,
+                ),
+              ),
               ActionRow(
                 icon: Icons.save_alt,
                 title: context.tr('backup_database'),

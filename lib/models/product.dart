@@ -8,6 +8,9 @@ class Product {
   int? brandId;
   String? model;
   int stock;
+
+  /// Bu ürüne özel düşük stok eşiği; null ise ayarlardaki genel eşik geçerlidir.
+  int? minStock;
   double purchasePrice;
   double salePrice;
   String? imagePath;
@@ -26,6 +29,7 @@ class Product {
     this.brandId,
     this.model,
     required this.stock,
+    this.minStock,
     required this.purchasePrice,
     required this.salePrice,
     this.imagePath,
@@ -45,6 +49,7 @@ class Product {
     brandId: map['brand_id'] as int?,
     model: map['model'] as String?,
     stock: map['stock'] as int,
+    minStock: map['min_stock'] as int?,
     purchasePrice: (map['purchase_price'] as num).toDouble(),
     salePrice: (map['sale_price'] as num).toDouble(),
     imagePath: map['image_path'] as String?,
@@ -62,6 +67,7 @@ class Product {
     'brand_id': brandId,
     'model': model,
     'stock': stock,
+    'min_stock': minStock,
     'purchase_price': purchasePrice,
     'sale_price': salePrice,
     'image_path': imagePath,

@@ -51,6 +51,7 @@ class SyncService {
       'brand_id': 'brandId',
       'model': 'model',
       'stock': 'stock',
+      'min_stock': 'minStock',
       'purchase_price': 'purchasePrice',
       'sale_price': 'salePrice',
       'image_path': 'imagePath',

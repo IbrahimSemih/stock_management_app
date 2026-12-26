@@ -265,6 +265,10 @@ class EmptyState extends StatelessWidget {
   final String? action;
   final VoidCallback? onAction;
 
+  /// Asıl düğmenin altındaki ikinci seçenek.
+  final String? secondary;
+  final VoidCallback? onSecondary;
+
   const EmptyState({
     super.key,
     required this.icon,
@@ -272,6 +276,8 @@ class EmptyState extends StatelessWidget {
     this.message,
     this.action,
     this.onAction,
+    this.secondary,
+    this.onSecondary,
   });
 
   @override
@@ -301,19 +307,50 @@ class EmptyState extends StatelessWidget {
                 const SizedBox(height: Gap.xl),
                 PressButton(onPressed: onAction, label: action!),
               ],
+              if (secondary != null) ...[
+                const SizedBox(height: Gap.s),
+                TextButton(onPressed: onSecondary, child: Text(secondary!)),
+              ],
             ],
           ),
         ),
       );
 }
 
-void showMessage(BuildContext context, String message, {bool error = false}) {
-  final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+void showMessage(
+  BuildContext context,
+  String message, {
+  bool error = false,
+  String? action,
+  VoidCallback? onAction,
+}) =>
+    showMessageOn(
+      ScaffoldMessenger.of(context),
+      message,
+      error: error,
+      action: action,
+      onAction: onAction,
+    );
+
+/// Sayfası kapanmış olabilecek işlemler için: [messenger] önceden alınır.
+void showMessageOn(
+  ScaffoldMessengerState messenger,
+  String message, {
+  bool error = false,
+  String? action,
+  VoidCallback? onAction,
+}) {
+  if (!messenger.mounted) return;
+  messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
     SnackBar(
       backgroundColor: error ? AppColors.light.danger : null,
-      duration: Duration(seconds: error ? 5 : 3),
+      duration: Duration(seconds: action != null ? 6 : (error ? 5 : 3)),
+      persist: false,
       content: Text(message),
+      action: action == null
+          ? null
+          : SnackBarAction(label: action, onPressed: onAction ?? () {}),
     ),
   );
 }
@@ -354,6 +391,7 @@ Future<String?> promptText(
   required String action,
   String initial = '',
   TextInputType? keyboardType,
+  int? maxLength,
 }) =>
     showDialog<String>(
       context: context,
@@ -363,18 +401,21 @@ Future<String?> promptText(
         action: action,
         initial: initial,
         keyboardType: keyboardType,
+        maxLength: maxLength,
       ),
     );
 
 class _PromptDialog extends StatefulWidget {
   final String title, label, action, initial;
   final TextInputType? keyboardType;
+  final int? maxLength;
   const _PromptDialog({
     required this.title,
     required this.label,
     required this.action,
     required this.initial,
     this.keyboardType,
+    this.maxLength,
   });
 
   @override
@@ -404,6 +445,7 @@ class _PromptDialogState extends State<_PromptDialog> {
           controller: _controller,
           autofocus: true,
           keyboardType: widget.keyboardType,
+          maxLength: widget.maxLength,
           textCapitalization: TextCapitalization.sentences,
           onSubmitted: (_) => _submit(),
           decoration: InputDecoration(

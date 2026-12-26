@@ -27,10 +27,13 @@ class ExportService {
     return sortedByName(rows.map(Product.fromMap), (p) => p.name);
   }
 
-  /// Kategori numarası → adı.
-  static Future<Map<int, String>> _categories(String uid) async => {
+  static Future<Map<int, String>> _categories(String uid) =>
+      _names('categories', uid);
+
+  /// Kategori ya da marka numarası → adı.
+  static Future<Map<int, String>> _names(String table, String uid) async => {
         for (final row in await DBHelper.instance.query(
-          'categories',
+          table,
           where: 'user_id = ?',
           whereArgs: [uid],
         ))
@@ -49,25 +52,54 @@ class ExportService {
     return file.path;
   }
 
+  /// Ürün dosyasının sütunları (çeviri anahtarları). Dışa aktarılan dosya
+  /// aynı başlıklarla yeniden içe aktarılabilir.
+  static const importColumns = [
+    'product_name',
+    'barcode',
+    'category',
+    'brand',
+    'model',
+    'stock',
+    'low_stock_threshold',
+    'purchase_price',
+    'sale_price',
+    'description',
+  ];
+
+  /// Doldurulup içe aktarılacak örnek dosya.
+  static Future<String> importTemplate(AppLocalizations l10n) async {
+    final excel = Excel.createExcel();
+    final name = l10n.tr('products');
+    excel.rename(excel.getDefaultSheet()!, name);
+    excel[name]
+      ..appendRow([for (final key in importColumns) TextCellValue(l10n.tr(key))])
+      ..appendRow([
+        TextCellValue(l10n.tr('import_sample_name')),
+        TextCellValue('8690000000001'),
+        TextCellValue(l10n.tr('import_sample_category')),
+        TextCellValue(''),
+        TextCellValue(''),
+        IntCellValue(24),
+        IntCellValue(5),
+        DoubleCellValue(12.5),
+        DoubleCellValue(20),
+        TextCellValue(''),
+      ]);
+    return _write(excel.encode()!, 'xlsx');
+  }
+
   static Future<String> exportToExcel(String uid, AppLocalizations l10n) async {
     final products = await _products(uid);
     final categories = await _categories(uid);
+    final brands = await _names('brands', uid);
     final excel = Excel.createExcel();
     final name = l10n.tr('products');
     excel.rename(excel.getDefaultSheet()!, name);
     final sheet = excel[name];
 
     sheet.appendRow([
-      for (final key in const [
-        'product_name',
-        'barcode',
-        'category',
-        'stock',
-        'purchase_price',
-        'sale_price',
-        'description',
-        'created_at',
-      ])
+      for (final key in const [...importColumns, 'created_at'])
         TextCellValue(l10n.tr(key)),
     ]);
     for (final product in products) {
@@ -78,7 +110,10 @@ class ExportService {
         TextCellValue(
           categories[product.categoryId] ?? l10n.tr('uncategorized'),
         ),
+        TextCellValue(brands[product.brandId] ?? ''),
+        TextCellValue(product.model ?? ''),
         IntCellValue(product.stock),
+        product.minStock == null ? null : IntCellValue(product.minStock!),
         DoubleCellValue(product.purchasePrice),
         DoubleCellValue(product.salePrice),
         TextCellValue(product.description ?? ''),

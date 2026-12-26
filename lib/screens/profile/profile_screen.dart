@@ -51,6 +51,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Future<void> _rename(String current) async {
+    final name = await promptText(
+      context,
+      title: context.tr('change_name'),
+      label: context.tr('full_name'),
+      action: context.tr('save'),
+      initial: current,
+      keyboardType: TextInputType.name,
+      maxLength: 60,
+    );
+    if (name == null || name == current || !mounted) return;
+    final ok = await context.read<AuthProvider>().updateName(name);
+    if (!mounted) return;
+    showMessage(
+      context,
+      context.tr(ok ? 'name_changed' : 'name_change_failed'),
+      error: !ok,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().user;
@@ -72,6 +92,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           if (user != null) ...[
             SectionTitle(context.tr('account_info')),
             Panel.rows([
+              ActionRow(
+                icon: Icons.person_outline,
+                title: context.tr('full_name'),
+                value: user.displayName,
+                onTap: () => _rename(user.displayName ?? ''),
+              ),
               ActionRow(
                 icon: Icons.mail_outline,
                 title: context.tr('email'),

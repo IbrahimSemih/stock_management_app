@@ -21,6 +21,7 @@ class AppConstants {
   static const String routeProducts = '/products';
   static const String routeProductDetail = '/product-detail';
   static const String routeProductEdit = '/product-edit';
+  static const String routeProductImport = '/product-import';
   static const String routeBarcodeScan = '/barcode-scan';
   static const String routeStockEntry = '/stock-entry';
   static const String routeCategories = '/categories';

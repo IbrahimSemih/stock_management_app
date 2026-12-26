@@ -25,8 +25,9 @@
 
 - **Products:** photo, barcode, category, brand, model, purchase and sale price, price history.
 - **Barcode and QR scanning** to find a product or start a new one.
-- **Stock movements** with a reason, note and date. Stock and its movement are saved in one transaction.
-- **Low-stock list** for products at or below a threshold you choose.
+- **Import from Excel:** see what will be added, skipped or rejected before anything is saved.
+- **Stock movements** with a reason, note and date, and undo. Stock and its movement are saved in one transaction.
+- **Low-stock list** with a general threshold or one per product, and an optional daily phone reminder.
 - **Reports** by period: movement chart, most active products, movement reasons, stock value by category.
 - **Export** to PDF and Excel, created on the device.
 - **Backup file** with records and photos, and an optional **cloud copy** that uploads only what changed.
@@ -37,14 +38,14 @@ The published app targets Android. The iOS project is prepared but has not been 
 
 ## Built with
 
-Flutter · Provider · SQLite (`sqflite`) · Firebase Authentication, Cloud Firestore and Crashlytics · `mobile_scanner` · `pdf` · `excel`
+Flutter · Provider · SQLite (`sqflite`) · Firebase Authentication, Cloud Firestore and Crashlytics · `mobile_scanner` · `flutter_local_notifications` · `pdf` · `excel`
 
 ## How it is organised
 
 ```
 lib/
 ├── models/      Plain data classes
-├── services/    Database, repository, cloud copy, backup, export, crash reports
+├── services/    Database, repository, cloud copy, backup, import and export, reminder, crash reports
 ├── providers/   Screen state; reads and writes records through the repository
 ├── screens/     One folder per area: auth, home, products, stock, inventory, reports, profile
 ├── widgets/     Shared UI, motion and chart

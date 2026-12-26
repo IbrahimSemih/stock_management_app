@@ -211,6 +211,22 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
+  /// Hesabın görünen adını değiştirir; internet gerektirir.
+  Future<bool> updateName(String name) async {
+    final user = _user;
+    if (user == null) return false;
+    try {
+      await user.updateDisplayName(name);
+      await user.reload();
+    } catch (e) {
+      debugPrint('Name update error: $e');
+      return false;
+    }
+    _user = _auth!.currentUser ?? _user;
+    notifyListeners();
+    return true;
+  }
+
   /// Oturumu kapatır ve hesabın bu cihazdaki kayıtlarını siler.
   Future<bool> signOut() async {
     final userId = _user?.uid;

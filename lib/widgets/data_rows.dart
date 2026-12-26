@@ -10,6 +10,7 @@ import '../utils/app_theme.dart';
 import '../utils/constants.dart';
 import '../utils/formatters.dart';
 import '../utils/stock_stats.dart';
+import 'movement_sheet.dart';
 import 'ui.dart';
 
 /// "Elektronik · Nova · NV-210"
@@ -49,8 +50,8 @@ class ProductRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final level = stockLevel(
-      product.stock,
+    final level = levelOf(
+      product,
       context.watch<SettingsProvider>().lowStockThreshold,
     );
     return InkWell(
@@ -115,7 +116,10 @@ class RestockRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final threshold = context.watch<SettingsProvider>().lowStockThreshold;
+    final threshold = thresholdOf(
+      product,
+      context.watch<SettingsProvider>().lowStockThreshold,
+    );
     final out = product.stock <= 0;
     return InkWell(
       onTap: () => openProduct(context, product.id),
@@ -212,9 +216,12 @@ class MovementRow extends StatelessWidget {
         : context.dateTime(movement.date);
 
     return InkWell(
-      onTap: showProduct && product != null && !product!.isDeleted
-          ? () => openProduct(context, product!.id)
-          : null,
+      onTap: () => showMovement(
+        context,
+        movement,
+        product: product,
+        linkProduct: showProduct,
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: Gap.l, vertical: 10),
         child: Row(

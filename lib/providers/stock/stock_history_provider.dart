@@ -31,6 +31,12 @@ class StockHistoryProvider with ChangeNotifier {
     }
   }
 
+  /// Geri alınan hareketi listeden çıkarır.
+  void remove(int id) {
+    _history = _history.where((h) => h.id != id).toList();
+    notifyListeners();
+  }
+
   /// Yalnızca son okumadan sonra eklenen hareketleri okur.
   Future<void> loadNew() async {
     final last = _history.fold(0, (m, h) => h.id! > m ? h.id! : m);

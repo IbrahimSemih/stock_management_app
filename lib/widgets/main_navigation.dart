@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../l10n/app_localizations.dart';
 import '../screens/home/dashboard_screen.dart';
 import '../screens/products/products_list_screen.dart';
 import '../screens/reports/reports_screen.dart';
 import '../screens/stock/stock_history_screen.dart';
+import '../providers/reminder_provider.dart';
 import '../utils/app_theme.dart';
+import '../utils/constants.dart';
 import 'motion.dart';
 
 enum AppTab { home, products, movements, reports }
@@ -38,8 +41,24 @@ class _MainNavigationState extends State<MainNavigation>
   );
   late final _fade = CurvedAnimation(parent: _switch, curve: Motion.curve);
 
+  late final ReminderProvider _reminder = context.read<ReminderProvider>();
+
+  @override
+  void initState() {
+    super.initState();
+    _reminder.addListener(_showAlerts);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showAlerts());
+  }
+
+  /// Hatırlatmaya dokununca azalan ürünler açılır.
+  void _showAlerts() {
+    if (!mounted || !_reminder.takeOpened()) return;
+    Navigator.pushNamed(context, AppConstants.routeAlerts);
+  }
+
   @override
   void dispose() {
+    _reminder.removeListener(_showAlerts);
     _fade.dispose();
     _switch.dispose();
     super.dispose();

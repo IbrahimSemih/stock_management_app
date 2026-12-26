@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../../models/product.dart';
 import '../../services/inventory_repository.dart';
+import '../../services/product_import.dart';
 import '../../utils/movement_reason.dart';
 import '../../utils/stock_stats.dart';
 
@@ -17,12 +18,17 @@ class ProductProvider with ChangeNotifier {
   List<Product> get products => _products;
   bool get isLoading => _isLoading;
 
+  /// Açık hesabın ürünleri okundu; boş liste "ürün yok" demektir.
+  bool get isLoaded => _isLoaded;
+  bool _isLoaded = false;
+
   /// Hafızadaki verileri temizler (kullanıcı değişiminde çağrılır)
   void clearData() {
-    _show(const []);
+    _show(const [], loaded: false);
   }
 
-  void _show(List<Product> all) {
+  void _show(List<Product> all, {bool loaded = true}) {
+    _isLoaded = loaded;
     _products = all.where((p) => !p.isDeleted).toList();
     _deleted = all.where((p) => p.isDeleted).toList();
     notifyListeners();
@@ -63,6 +69,11 @@ class ProductProvider with ChangeNotifier {
     return id;
   }
 
+  Future<void> importProducts(List<ImportItem> items) async {
+    await _repository.importProducts(items);
+    await loadAllProducts();
+  }
+
   Future<void> updateProduct(Product product) async {
     await _repository.updateProduct(product);
     await _refresh(product.id!);
@@ -73,8 +84,8 @@ class ProductProvider with ChangeNotifier {
     await _refresh(id);
   }
 
-  /// [type]: "IN" ya da "OUT".
-  Future<void> changeStock(
+  /// [type]: "IN" ya da "OUT". Hareketin numarasını döner.
+  Future<int> changeStock(
     int productId,
     int amount,
     String type, {
@@ -82,7 +93,7 @@ class ProductProvider with ChangeNotifier {
     String? note,
     DateTime? date,
   }) async {
-    await _repository.changeStock(
+    final movement = await _repository.changeStock(
       productId,
       amount,
       type,
@@ -91,6 +102,15 @@ class ProductProvider with ChangeNotifier {
       date: date,
     );
     await _refresh(productId);
+    return movement;
+  }
+
+  /// Hareketi geri alır; stok eksiye düşeceği için alınamıyorsa false.
+  Future<bool> undoMovement(int movementId) async {
+    final productId = await _repository.undoMovement(movementId);
+    if (productId == null) return false;
+    await _refresh(productId);
+    return true;
   }
 
   /// Listedeki ürün; silinmişse null.

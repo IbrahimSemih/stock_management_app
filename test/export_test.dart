@@ -79,7 +79,7 @@ void main() {
         [for (var i = 1; i < 4; i++) cell(i, 2)],
         contains(uncategorized),
       );
-      expect(cell(1, 7), startsWith('2026-01-05'));
+      expect(cell(1, 10), startsWith('2026-01-05'));
     });
 
     test('PDF ($lang) internetsiz oluşur, öncekiler birikmez', () async {

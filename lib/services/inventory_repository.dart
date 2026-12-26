@@ -12,7 +12,9 @@ import '../models/product.dart';
 import '../models/stock_history.dart';
 import '../utils/constants.dart';
 import '../utils/movement_reason.dart';
+import '../utils/stock_stats.dart';
 import 'db_helper.dart';
+import 'product_import.dart';
 import 'user_data.dart';
 
 /// Açık hesabın kayıtlarını okur ve yazar. Ekran durumunu tutan sağlayıcılar
@@ -139,6 +141,62 @@ class InventoryRepository {
         return id;
       });
 
+  /// Dosyadan gelen ürünleri açılış hareketleriyle birlikte tek işlemde ekler;
+  /// eksik kategori ve markaları oluşturur.
+  Future<void> importProducts(List<ImportItem> items) => _write((
+        txn,
+        uid,
+      ) async {
+        /// Ad → numara; büyük/küçük harf farkı sayılmaz.
+        Future<Map<String, int>> named(
+          String table,
+          Iterable<String?> names,
+        ) async {
+          final ids = {
+            for (final row in await txn.query(
+              table,
+              where: 'user_id = ?',
+              whereArgs: [uid],
+            ))
+              searchKey((row['name'] as String).trim()): row['id'] as int,
+          };
+          for (final name in names.nonNulls) {
+            ids[searchKey(name)] ??=
+                await txn.insert(table, {'name': name, 'user_id': uid});
+          }
+          return ids;
+        }
+
+        final categories =
+            await named('categories', items.map((i) => i.category));
+        final brands = await named('brands', items.map((i) => i.brand));
+        final products = txn.batch();
+        for (final item in items) {
+          products.insert('products', {
+            ...item.product.toMap(),
+            'category_id': categories[searchKey(item.category ?? '')] ?? 0,
+            'brand_id': brands[searchKey(item.brand ?? '')],
+            'user_id': uid,
+          });
+        }
+        final ids = (await products.commit()).cast<int>();
+        final movements = txn.batch();
+        for (final (i, item) in items.indexed) {
+          if (item.product.stock == 0) continue;
+          movements.insert('stock_history', {
+            ...StockHistory(
+              productId: ids[i],
+              type: AppConstants.stockTypeIn,
+              amount: item.product.stock,
+              date: item.product.createdAt,
+              reason: MovementReason.opening,
+            ).toMap(),
+            'user_id': uid,
+          });
+        }
+        await movements.commit(noResult: true);
+      });
+
   /// Ürün bilgilerini, stok farkının hareketini ve fiyat değişikliğini tek
   /// işlemde kaydeder; biri yazılamazsa hiçbiri yazılmaz.
   Future<void> updateProduct(Product product) async {
@@ -235,8 +293,8 @@ class InventoryRepository {
           .toList();
 
   /// Stoğu değiştirir ve hareketi kaydeder; ikisi tek işlemdir.
-  /// [type]: "IN" ya da "OUT".
-  Future<void> changeStock(
+  /// [type]: "IN" ya da "OUT". Hareketin numarasını döner.
+  Future<int> changeStock(
     int productId,
     int amount,
     String type, {
@@ -253,7 +311,7 @@ class InventoryRepository {
         [change, now, productId, uid],
       );
       if (changed == 0) throw StateError('Product not found');
-      await _addMovement(
+      return _addMovement(
         txn,
         uid,
         productId,
@@ -265,10 +323,47 @@ class InventoryRepository {
     });
   }
 
+  /// Hareketi siler ve stoğu hareketten önceki duruma göre düzeltir; ikisi tek
+  /// işlemdir. Stok eksiye düşecekse hiçbir şey değişmez ve null döner, yoksa
+  /// ürünün numarası.
+  Future<int?> undoMovement(int id) async {
+    final now = DateTime.now().toIso8601String();
+    return _write((txn, uid) async {
+      final rows = await txn.query(
+        'stock_history',
+        where: _mine,
+        whereArgs: [id, uid],
+      );
+      if (rows.isEmpty) throw StateError('Movement not found');
+      final movement = StockHistory.fromMap(rows.first);
+      final products = await txn.query(
+        'products',
+        columns: ['stock'],
+        where: _activeProduct,
+        whereArgs: [movement.productId, uid],
+      );
+      if (products.isEmpty) throw StateError('Product not found');
+      final isIn = movement.type == AppConstants.stockTypeIn;
+      final stock = products.first['stock'] as int;
+      if (isIn && stock < movement.amount) return null;
+      await txn.update(
+        'products',
+        {
+          'stock': stock + (isIn ? -movement.amount : movement.amount),
+          'updated_at': now,
+        },
+        where: _mine,
+        whereArgs: [movement.productId, uid],
+      );
+      await txn.delete('stock_history', where: _mine, whereArgs: [id, uid]);
+      return movement.productId;
+    });
+  }
+
   static const _mine = 'id = ? AND user_id = ?';
   static const _activeProduct = '$_mine AND deleted_at IS NULL';
 
-  Future<void> _addMovement(
+  Future<int> _addMovement(
     Transaction txn,
     String uid,
     int productId,

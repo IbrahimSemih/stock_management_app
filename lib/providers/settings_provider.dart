@@ -9,12 +9,18 @@ class SettingsProvider with ChangeNotifier {
   static const String _lowStockThresholdKey = 'low_stock_threshold';
   static const String _notificationsEnabledKey = 'notifications_enabled';
 
+  static const String _reminderEnabledKey = 'reminder_enabled';
+  static const String _reminderMinutesKey = 'reminder_minutes';
+
   ThemeMode _themeMode = ThemeMode.system;
   Locale _locale = const Locale('tr', 'TR');
   String _currency = 'TRY';
   String _currencySymbol = '₺';
   int _lowStockThreshold = 10;
   bool _notificationsEnabled = true;
+  bool _reminderEnabled = false;
+  int _reminderMinutes = 9 * 60;
+  bool _isLoaded = false;
 
   // Getters
   ThemeMode get themeMode => _themeMode;
@@ -23,6 +29,15 @@ class SettingsProvider with ChangeNotifier {
   String get currencySymbol => _currencySymbol;
   int get lowStockThreshold => _lowStockThreshold;
   bool get notificationsEnabled => _notificationsEnabled;
+
+  /// Azalan ürünleri her gün telefon bildirimiyle hatırlatır.
+  bool get reminderEnabled => _reminderEnabled;
+
+  /// Hatırlatma saati, gece yarısından beri dakika olarak.
+  int get reminderMinutes => _reminderMinutes;
+
+  /// Kayıtlı ayarlar okundu.
+  bool get isLoaded => _isLoaded;
 
   /// Uygulama dilinin kodu; ayarlar yüklenmeden de okunabilir.
   static Future<String> savedLanguage() async =>
@@ -49,7 +64,24 @@ class SettingsProvider with ChangeNotifier {
 
     // Notifications
     _notificationsEnabled = prefs.getBool(_notificationsEnabledKey) ?? true;
+    _reminderEnabled = prefs.getBool(_reminderEnabledKey) ?? false;
+    _reminderMinutes = prefs.getInt(_reminderMinutesKey) ?? 9 * 60;
 
+    _isLoaded = true;
+    notifyListeners();
+  }
+
+  Future<void> setReminderEnabled(bool enabled) async {
+    _reminderEnabled = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_reminderEnabledKey, enabled);
+    notifyListeners();
+  }
+
+  Future<void> setReminderMinutes(int minutes) async {
+    _reminderMinutes = minutes;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_reminderMinutesKey, minutes);
     notifyListeners();
   }
 

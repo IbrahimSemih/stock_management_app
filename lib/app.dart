@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'providers/inventory/product_provider.dart';
 import 'providers/inventory/category_provider.dart';
 import 'providers/inventory/brand_provider.dart';
+import 'providers/reminder_provider.dart';
 import 'providers/settings_provider.dart';
 import 'providers/auth_provider.dart';
 import 'providers/stock/stock_history_provider.dart';
@@ -43,6 +44,14 @@ class SmartStockApp extends StatelessWidget {
         ChangeNotifierProvider(
           lazy: false,
           create: (c) => SyncProvider(repository: c.read()),
+        ),
+        ChangeNotifierProvider(
+          lazy: false,
+          create: (c) => ReminderProvider(
+            auth: c.read(),
+            products: c.read(),
+            settings: c.read(),
+          ),
         ),
       ],
       child: Consumer<SettingsProvider>(

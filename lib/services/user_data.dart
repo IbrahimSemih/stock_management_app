@@ -109,6 +109,7 @@ class UserData {
                 'brand_id': brandIds[p['brand_id']],
                 'model': p['model'],
                 'stock': p['stock'] ?? 0,
+                'min_stock': p['min_stock'],
                 'purchase_price': p['purchase_price'] ?? 0,
                 'sale_price': p['sale_price'] ?? 0,
                 'image_path': p['image_path'],

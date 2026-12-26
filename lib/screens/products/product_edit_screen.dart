@@ -40,6 +40,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
   final _barcode = TextEditingController();
   final _model = TextEditingController();
   final _stock = TextEditingController(text: '0');
+  final _minStock = TextEditingController();
   final _purchase = TextEditingController();
   final _sale = TextEditingController();
   final _description = TextEditingController();
@@ -60,6 +61,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
         _barcode.text,
         _model.text,
         _stock.text,
+        _minStock.text,
         _purchase.text,
         _sale.text,
         _description.text,
@@ -94,6 +96,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
     _barcode.text = p.barcode ?? '';
     _model.text = p.model ?? '';
     _stock.text = '${p.stock}';
+    _minStock.text = '${p.minStock ?? ''}';
     _purchase.text = _priceText(p.purchasePrice);
     _sale.text = _priceText(p.salePrice);
     _description.text = p.description ?? '';
@@ -117,6 +120,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
       _barcode,
       _model,
       _stock,
+      _minStock,
       _purchase,
       _sale,
       _description,
@@ -146,22 +150,28 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
         maxWidth: 1200,
         imageQuality: 85,
       );
-      if (image == null) return;
-      // Seçici geçici klasöre yazar; görsel kaybolmasın diye kalıcı kopyalanır.
-      final dir = await getApplicationDocumentsDirectory();
-      final target = path.join(
-        dir.path,
-        'product_${DateTime.now().millisecondsSinceEpoch}'
-        '${path.extension(image.path)}',
-      );
-      await File(image.path).copy(target);
-      if (mounted) setState(() => _imagePath = target);
+      if (image != null && mounted) setState(() => _imagePath = image.path);
     } catch (e) {
       debugPrint('Image pick error: $e');
       if (mounted) {
         showMessage(context, context.tr('image_failed'), error: true);
       }
     }
+  }
+
+  /// Seçici geçici klasöre yazar; yeni görsel kaydederken kalıcı klasöre
+  /// kopyalanır. Böylece kaydedilmeyen seçimler telefonda birikmez.
+  Future<String?> _keepImage() async {
+    final picked = _imagePath;
+    if (picked == null || picked == _original?.imagePath) return picked;
+    final dir = await getApplicationDocumentsDirectory();
+    final target = path.join(
+      dir.path,
+      'product_${DateTime.now().millisecondsSinceEpoch}'
+      '${path.extension(picked)}',
+    );
+    await File(picked).copy(target);
+    return target;
   }
 
   Future<void> _scan() async {
@@ -238,7 +248,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
     String? optional(TextEditingController c) =>
         c.text.trim().isEmpty ? null : c.text.trim();
 
-    final product = Product(
+    Product build(String? image) => Product(
       id: old?.id,
       name: _name.text.trim(),
       barcode: optional(_barcode),
@@ -246,20 +256,25 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
       brandId: _brandId,
       model: optional(_model),
       stock: stock,
+      minStock: int.tryParse(_minStock.text),
       purchasePrice: parseDecimal(_purchase.text)!,
       salePrice: parseDecimal(_sale.text)!,
-      imagePath: _imagePath,
+      imagePath: image,
       description: optional(_description),
       createdAt: old?.createdAt ?? now,
       updatedAt: now,
     );
 
+    String? kept;
     try {
+      kept = await _keepImage();
+      final product = build(kept);
       if (old == null) {
         await products.addProduct(product);
       } else {
         await products.updateProduct(product);
       }
+      kept = null; // Artık ürünün görselidir.
       await history.loadNew();
       if (!mounted) return;
       HapticFeedback.lightImpact();
@@ -273,6 +288,13 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
       navigator.pop();
     } catch (e, st) {
       CrashReports.record(e, st);
+      if (kept != null && kept != old?.imagePath) {
+        try {
+          await File(kept).delete();
+        } catch (e) {
+          debugPrint('Photo cleanup error: $e');
+        }
+      }
       if (!mounted) return;
       setState(() => _phase = PressPhase.idle);
       showMessage(context, context.tr('save_failed'), error: true);
@@ -283,7 +305,9 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
   Widget build(BuildContext context) {
     final categories = context.watch<CategoryProvider>().categories;
     final brands = context.watch<BrandProvider>().brands;
-    final symbol = context.watch<SettingsProvider>().currencySymbol;
+    final settings = context.watch<SettingsProvider>();
+    final symbol = settings.currencySymbol;
+    final general = settings.lowStockThreshold;
     final isNew = _original == null;
     const space = SizedBox(height: Gap.l);
 
@@ -492,6 +516,24 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
               space,
               TextFormField(
                 autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+                controller: _minStock,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: context.tr('product_threshold'),
+                  suffixText: context.tr('piece'),
+                  helperText: context
+                      .tr('product_threshold_hint')
+                      .replaceAll('{n}', '$general'),
+                  helperMaxLines: 2,
+                ),
+                validator: (v) => (v ?? '').isEmpty || int.tryParse(v!) != null
+                    ? null
+                    : context.tr('enter_valid_quantity'),
+              ),
+              space,
+              TextFormField(
+                autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                 controller: _description,
                 minLines: 3,
                 maxLines: 6,
@@ -513,6 +555,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
         _barcode,
         _model,
         _stock,
+        _minStock,
         _purchase,
         _sale,
         _description,

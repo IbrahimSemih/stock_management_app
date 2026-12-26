@@ -28,7 +28,7 @@ class ProductDetailScreen extends StatelessWidget {
     final product = context.watch<ProductProvider>().findById(productId);
     context.watch<CategoryProvider>();
     context.watch<BrandProvider>();
-    final threshold = context.watch<SettingsProvider>().lowStockThreshold;
+    final general = context.watch<SettingsProvider>().lowStockThreshold;
     final history = context
         .watch<StockHistoryProvider>()
         .history
@@ -45,6 +45,7 @@ class ProductDetailScreen extends StatelessWidget {
       );
     }
 
+    final threshold = thresholdOf(product, general);
     return Scaffold(
       appBar: AppBar(
         actions: [

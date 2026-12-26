@@ -14,6 +14,7 @@ import '../../utils/movement_reason.dart';
 import '../../utils/stock_stats.dart';
 import '../../widgets/data_rows.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/movement_sheet.dart';
 import '../../widgets/ui.dart';
 import '../../widgets/press_button.dart';
 
@@ -101,7 +102,7 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
     final navigator = Navigator.of(context);
     final note = _note.text.trim();
     try {
-      await products.changeStock(
+      final movement = await products.changeStock(
         product.id!,
         _value,
         _type,
@@ -119,6 +120,8 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
       showMessage(
         context,
         '${product.name}: ${context.tr('new_stock')} $after',
+        action: context.tr('undo'),
+        onAction: movementUndo(context, movement),
       );
       navigator.pop();
     } catch (e, st) {
@@ -274,6 +277,7 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
                     child: _Outcome(
                       before: stock,
                       after: stock + (_isIn ? _value : -_value),
+                      threshold: product.minStock,
                     ),
                   ),
           ),
@@ -427,13 +431,20 @@ class _AmountFieldState extends State<_AmountField>
 /// Kaydetmeden önce stoğun nasıl değişeceğini gösterir.
 class _Outcome extends StatelessWidget {
   final int before, after;
-  const _Outcome({required this.before, required this.after});
+
+  /// Ürüne özel eşik.
+  final int? threshold;
+  const _Outcome({
+    required this.before,
+    required this.after,
+    required this.threshold,
+  });
 
   @override
   Widget build(BuildContext context) {
     final level = stockLevel(
       after,
-      context.watch<SettingsProvider>().lowStockThreshold,
+      threshold ?? context.watch<SettingsProvider>().lowStockThreshold,
     );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: Gap.l, vertical: Gap.m),
