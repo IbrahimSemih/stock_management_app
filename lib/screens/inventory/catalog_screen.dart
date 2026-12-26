@@ -7,6 +7,7 @@ import '../../providers/inventory/brand_provider.dart';
 import '../../providers/inventory/category_provider.dart';
 import '../../providers/inventory/product_provider.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/stock_stats.dart';
 import '../../widgets/ui.dart';
 
 /// Kategoriler ve markalar tek ekranda, iki sekmede yönetilir.
@@ -103,7 +104,7 @@ class _NameList extends StatelessWidget {
     );
     if (name == null || !context.mounted) return;
     final taken = items.any(
-      (i) => i.id != item?.id && i.name.toLowerCase() == name.toLowerCase(),
+      (i) => i.id != item?.id && sameName(i.name, name),
     );
     if (taken) {
       return showMessage(context, context.tr('name_in_use'), error: true);
@@ -129,7 +130,15 @@ class _NameList extends StatelessWidget {
       action: context.tr('delete'),
     );
     if (!ok) return;
-    await onDelete(item.id);
+    try {
+      await onDelete(item.id);
+    } catch (e) {
+      debugPrint('Catalog delete error: $e');
+      if (context.mounted) {
+        showMessage(context, context.tr('error_generic'), error: true);
+      }
+      return;
+    }
     if (context.mounted) showMessage(context, context.tr('${kind}_deleted'));
   }
 

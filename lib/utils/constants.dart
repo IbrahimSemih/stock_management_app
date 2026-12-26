@@ -3,16 +3,9 @@ class AppConstants {
   static const String appName = 'SmartStock';
   static const String appVersion = '1.0.0';
 
-  // Database
-  static const String dbName = 'smartstock.db';
-  static const int dbVersion = 1;
-
   // Shared Preferences Keys
   static const String keyOnboardingCompleted = 'onboarding_completed';
   static const String keyIsLoggedIn = 'is_logged_in';
-  static const String keyUserId = 'user_id';
-  static const String keyUserEmail = 'user_email';
-  static const String keyThemeMode = 'theme_mode';
   static const String keyViewMode = 'view_mode';
   static const String keySyncEnabled = 'sync_enabled';
   static const String keyLastSyncTime = 'last_sync_time';

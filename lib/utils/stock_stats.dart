@@ -28,6 +28,40 @@ double? profitMargin(double purchase, double sale) =>
 String searchKey(String text) =>
     text.replaceAll(RegExp('[İIı]'), 'i').toLowerCase();
 
+/// Yalnızca büyük/küçük harfi farklı olan adlar aynı sayılır.
+bool sameName(String a, String b) => searchKey(a.trim()) == searchKey(b.trim());
+
+const _alphabet = 'abcçdefgğhıijklmnoöpqrsştuüvwxyz';
+
+/// Türk alfabesine göre sıralama anahtarı; rakam ve işaretler harflerden önce,
+/// başka alfabeler sonra gelir. SQLite Ç, Ş ve İ'yi Z'den sonraya koyar.
+String _sortKey(String text) {
+  final lower = text
+      .replaceAll('İ', 'i')
+      .replaceAll('I', 'ı')
+      .toLowerCase()
+      .replaceAll('â', 'a')
+      .replaceAll('î', 'i')
+      .replaceAll('û', 'u');
+  return String.fromCharCodes([
+    for (final unit in lower.codeUnits)
+      switch (_alphabet.indexOf(String.fromCharCode(unit))) {
+        >= 0 && final place => 0x80 + place,
+        _ => unit < 0x80 ? unit : 0x100 + (unit >> 1),
+      },
+  ]);
+}
+
+/// [items] listesini ada göre alfabetik sıralar.
+List<T> sortedByName<T>(Iterable<T> items, String Function(T) nameOf) {
+  final keyed = [for (final item in items) (key: _sortKey(nameOf(item)), item: item)]
+    ..sort((a, b) {
+      final order = a.key.compareTo(b.key);
+      return order != 0 ? order : nameOf(a.item).compareTo(nameOf(b.item));
+    });
+  return [for (final e in keyed) e.item];
+}
+
 DateTime dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
 
 /// [start] ve [end] günleri dahil aradaki hareketler.

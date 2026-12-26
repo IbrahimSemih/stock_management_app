@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/sync_provider.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
 import '../../utils/formatters.dart';
@@ -11,8 +10,33 @@ import '../../widgets/password_field.dart';
 import '../../widgets/ui.dart';
 import '../../widgets/press_button.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  /// Kullanıcı e-postadaki bağlantıya dokunup uygulamaya dönünce durum yenilenir.
+  late final _lifecycle = AppLifecycleListener(onResume: _refresh);
+
+  void _refresh() => context.read<AuthProvider>().refreshVerification();
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _refresh();
+    });
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   Future<void> _verify(BuildContext context) async {
     final auth = context.read<AuthProvider>();
@@ -138,7 +162,6 @@ class _PasswordDialogState extends State<_PasswordDialog> {
     }
     if (widget.deleting) {
       clearAllData(context);
-      context.read<SyncProvider>().reset();
       showMessage(context, context.tr('account_deleted'));
       Navigator.pushNamedAndRemoveUntil(
         context,

@@ -24,7 +24,7 @@ class PriceHistory {
     newPurchasePrice: map['new_purchase_price'] as double?,
     oldSalePrice: map['old_sale_price'] as double?,
     newSalePrice: map['new_sale_price'] as double?,
-    date: map['date'] as String,
+    date: map['date'] as String? ?? '',
   );
 
   Map<String, dynamic> toMap() => {

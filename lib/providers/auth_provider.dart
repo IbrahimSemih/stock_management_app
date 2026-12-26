@@ -8,6 +8,8 @@ import '../utils/constants.dart';
 import '../config/firebase_config.dart';
 import '../services/db_helper.dart';
 import '../services/sync_service.dart';
+import 'settings_provider.dart';
+import 'sync_provider.dart';
 
 class AuthProvider with ChangeNotifier {
   FirebaseAuth? _auth;
@@ -48,6 +50,7 @@ class AuthProvider with ChangeNotifier {
         // başkası göremez, sahibi yeniden giriş yapınca geri gelir.
         if (user == null && _user != null && !_leaving) _sessionLost = true;
         _user = user;
+        if (user != null) _rememberLogin();
         notifyListeners();
       });
     } catch (e) {
@@ -63,10 +66,47 @@ class AuthProvider with ChangeNotifier {
     return lost;
   }
 
+  /// Firebase'in göndereceği e-postalar uygulamanın dilinde olur.
+  Future<void> _useAppLanguage() async {
+    try {
+      await _auth!.setLanguageCode(await SettingsProvider.savedLanguage());
+    } catch (e) {
+      debugPrint('Email language error: $e');
+    }
+  }
+
+  /// E-posta doğrulandıysa bunu öğrenir; Firebase kendiliğinden bildirmez.
+  Future<void> refreshVerification() async {
+    if (_user?.emailVerified != false) return;
+    try {
+      await _user!.reload();
+      final fresh = _auth!.currentUser;
+      if (fresh == null) return; // Oturum bitti; dinleyici ilgilenir.
+      _user = fresh;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Refresh user error: $e');
+    }
+  }
+
+  // Oturumun açık olup olmadığını yalnızca Firebase bilir ([user]). Buradaki
+  // işaret, uygulama kapalıyken biten oturumu fark edip açıklamak içindir.
+
+  Future<void> _rememberLogin() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(AppConstants.keyIsLoggedIn, true);
+  }
+
   Future<void> _forgetLogin() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(AppConstants.keyIsLoggedIn, false);
-    await prefs.remove(AppConstants.keyUserEmail);
+    await prefs.remove(AppConstants.keyIsLoggedIn);
+  }
+
+  /// Kullanıcı çıkış yapmadığı halde açılışta oturum yok.
+  Future<bool> endedWhileClosed() async {
+    if (!_isFirebaseInitialized || _user != null) return false;
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(AppConstants.keyIsLoggedIn) ?? false;
   }
 
   Future<bool> signInWithEmailPassword(String email, String password) async {
@@ -89,9 +129,7 @@ class AuthProvider with ChangeNotifier {
 
       _user = userCredential.user;
 
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(AppConstants.keyIsLoggedIn, true);
-      await prefs.setString(AppConstants.keyUserEmail, email);
+      await _rememberLogin();
 
       _isLoading = false;
       notifyListeners();
@@ -131,23 +169,10 @@ class AuthProvider with ChangeNotifier {
         password: password,
       );
 
-      // Display name'i güncelle
-      if (userCredential.user != null && displayName.isNotEmpty) {
-        await userCredential.user!.updateDisplayName(displayName);
-        await userCredential.user!.reload();
-        _user = _auth!.currentUser;
-      } else {
-        _user = userCredential.user;
-      }
-      
-      // Email verification gönder (isteğe bağlı)
-      if (_user != null && !_user!.emailVerified) {
-        await _user!.sendEmailVerification();
-      }
+      _user = userCredential.user;
 
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(AppConstants.keyIsLoggedIn, true);
-      await prefs.setString(AppConstants.keyUserEmail, email);
+      await _rememberLogin();
+      await _completeProfile(displayName);
 
       _isLoading = false;
       notifyListeners();
@@ -165,6 +190,29 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
+  /// Yeni hesaba adı yazar ve doğrulama e-postasını gönderir. Hesap artık
+  /// açıldığından buradaki bir aksama kaydı başarısız saymaz; e-posta
+  /// profilden yeniden istenebilir.
+  Future<void> _completeProfile(String displayName) async {
+    try {
+      if (displayName.isNotEmpty) {
+        await _user?.updateDisplayName(displayName);
+        await _user?.reload();
+        _user = _auth!.currentUser ?? _user;
+      }
+    } catch (e) {
+      debugPrint('Display name error: $e');
+    }
+    try {
+      if (_user?.emailVerified == false) {
+        await _useAppLanguage();
+        await _user!.sendEmailVerification();
+      }
+    } catch (e) {
+      debugPrint('Verification email error: $e');
+    }
+  }
+
   /// Oturumu kapatır ve hesabın bu cihazdaki kayıtlarını siler.
   Future<bool> signOut() async {
     final userId = _user?.uid;
@@ -174,8 +222,9 @@ class AuthProvider with ChangeNotifier {
       _user = null;
       await _forgetLogin();
       if (userId != null) {
-        await DBHelper.instance.clearUserData(userId);
         await SyncService.forgetCopy(userId);
+        await DBHelper.instance.clearUserData(userId);
+        await SyncProvider.forget(userId);
       }
       notifyListeners();
       return true;
@@ -201,6 +250,7 @@ class AuthProvider with ChangeNotifier {
       notifyListeners();
 
       // Şifre sıfırlama e-postası gönder
+      await _useAppLanguage();
       await _auth!.sendPasswordResetEmail(email: email);
 
       _isLoading = false;
@@ -308,6 +358,15 @@ class AuthProvider with ChangeNotifier {
   /// Hesabı, buluttaki kopyayı ve cihazdaki kayıtları siler. Buluttaki kopya
   /// silinemezse hesap da silinmez; yoksa ona bir daha erişilemez.
   Future<bool> deleteAccount(String password) async {
+    SyncService.paused = true;
+    try {
+      return await _deleteAccount(password);
+    } finally {
+      SyncService.paused = false;
+    }
+  }
+
+  Future<bool> _deleteAccount(String password) async {
     final user = _user;
     if (!_isFirebaseInitialized || user == null) {
       _errorMessage = 'firebase_not_initialized';
@@ -352,6 +411,7 @@ class AuthProvider with ChangeNotifier {
       await _forgetLogin();
       await _deleteLocalFiles(user.uid);
       await DBHelper.instance.clearUserData(user.uid);
+      await SyncProvider.forget(user.uid);
     } catch (e) {
       debugPrint('Local cleanup error: $e');
     }
@@ -404,6 +464,7 @@ class AuthProvider with ChangeNotifier {
       notifyListeners();
 
       // Firebase'de email doğrulama linki gönder
+      await _useAppLanguage();
       await _user!.sendEmailVerification();
 
       _isLoading = false;

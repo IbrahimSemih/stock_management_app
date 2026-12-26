@@ -25,7 +25,10 @@ class AppRoutes {
       AppConstants.routeSplash => const SplashScreen(),
       AppConstants.routeOnboarding => const OnboardingScreen(),
       AppConstants.routeLogin =>
-        LoginScreen(sessionEnded: args['sessionEnded'] == true),
+        LoginScreen(
+          sessionEnded: args['sessionEnded'] == true,
+          loadFailed: args['loadFailed'] == true,
+        ),
       AppConstants.routeDashboard => const MainNavigation(),
       AppConstants.routeProducts =>
         const MainNavigation(initialTab: AppTab.products),

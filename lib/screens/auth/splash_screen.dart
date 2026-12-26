@@ -24,15 +24,16 @@ class _SplashScreenState extends State<SplashScreen> {
   Future<void> _start() async {
     var route = AppConstants.routeLogin;
     var sessionEnded = false;
+    var loadFailed = false;
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!mounted) return;
       if (!(prefs.getBool(AppConstants.keyOnboardingCompleted) ?? false)) {
         route = AppConstants.routeOnboarding;
-      } else if (prefs.getBool(AppConstants.keyIsLoggedIn) ?? false) {
-        // Uygulama kapalıyken oturum sona ermiş olabilir.
-        if (context.read<AuthProvider>().user == null) {
-          sessionEnded = true;
+      } else {
+        final auth = context.read<AuthProvider>();
+        if (auth.user == null) {
+          sessionEnded = await auth.endedWhileClosed();
         } else {
           await loadAllData(context);
           route = AppConstants.routeDashboard;
@@ -40,12 +41,13 @@ class _SplashScreenState extends State<SplashScreen> {
       }
     } catch (e, st) {
       debugPrint('Splash error: $e\n$st');
+      loadFailed = true;
     }
     if (!mounted) return;
     Navigator.pushReplacementNamed(
       context,
       route,
-      arguments: {'sessionEnded': sessionEnded},
+      arguments: {'sessionEnded': sessionEnded, 'loadFailed': loadFailed},
     );
   }
 

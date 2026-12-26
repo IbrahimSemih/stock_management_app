@@ -1,4 +1,5 @@
 import 'package:sqflite/sqflite.dart';
+import '../utils/movement_reason.dart';
 
 typedef Row = Map<String, Object?>;
 
@@ -126,7 +127,7 @@ class UserData {
                 'type': h['type'],
                 'amount': h['amount'],
                 'date': h['date'] ?? now,
-                'note': h['note'],
+                ..._reasonAndNote(h),
               },
         ]);
         await insertAll('price_history', [
@@ -143,6 +144,13 @@ class UserData {
         ]);
       });
 
+  /// Eski yedek ve bulut kopyalarında neden, notun içindedir.
+  static Row _reasonAndNote(Row h) {
+    if (h['reason'] != null) return {'reason': h['reason'], 'note': h['note']};
+    final (reason, note) = MovementReason.fromOldNote(h['note'] as String?);
+    return {'reason': reason?.code, 'note': note};
+  }
+
   /// [uid] hesabının bütün kayıtlarını siler; null, sahipsiz kayıtlardır.
   static Future<void> deleteFor(Transaction txn, String? uid) async {
     final mine = uid == null ? 'user_id IS NULL' : 'user_id = ?';
@@ -156,6 +164,10 @@ class UserData {
     }
     for (final table in ['products', 'categories', 'brands']) {
       await txn.delete(table, where: mine, whereArgs: args);
+    }
+    // Kayıtlar değişince "buluta en son ne yüklendi" bilgisi geçersizdir.
+    if (uid != null) {
+      await txn.delete('cloud_rows', where: mine, whereArgs: args);
     }
   }
 }

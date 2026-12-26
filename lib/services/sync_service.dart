@@ -1,7 +1,9 @@
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'cloud_index.dart';
 import 'user_data.dart';
 
 /// Hesabın buluttaki kopyası.
@@ -63,6 +65,7 @@ class SyncService {
       'type': 'type',
       'amount': 'amount',
       'date': 'date',
+      'reason': 'reason',
       'note': 'note',
     },
     'price_history': {
@@ -77,6 +80,22 @@ class SyncService {
   };
 
   FirebaseFirestore get _store => _givenStore ?? FirebaseFirestore.instance;
+
+  static Future<void>? _prepared;
+
+  /// Firestore'un telefonda tuttuğu kopyayı kapatır ve öncekini siler. Hep
+  /// sunucudan okunduğu için gereksizdir; eski kayıtları tutar, işlemle
+  /// yazılanları bilmediğinden sonraki okumayı dakikalarca bekletebilir.
+  Future<void> _prepare() => _givenStore != null
+      ? Future.value()
+      : _prepared ??= () async {
+          try {
+            _store.settings = const Settings(persistenceEnabled: false);
+            await _store.clearPersistence();
+          } catch (e) {
+            debugPrint('Firestore cache error: $e');
+          }
+        }();
 
   String get _uid {
     final user = (_givenAuth ?? FirebaseAuth.instance).currentUser;
@@ -93,27 +112,56 @@ class SyncService {
 
   /// Cihazdaki kayıtlar toptan değiştiğinde ya da silindiğinde çağrılır;
   /// sonraki yükleme buluttaki kopyanın üzerine sormadan yazmaz.
-  static Future<void> forgetCopy(String uid) async =>
-      (await SharedPreferences.getInstance()).remove(_linkKey(uid));
+  ///
+  /// Kayıtlara dokunmadan ÖNCE çağrılmalıdır; o sırada süren bir yükleme de
+  /// bittiğinde kopyayı bu cihazınki saymaz.
+  static Future<void> forgetCopy(String uid) async {
+    _forgotten++;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_linkKey(uid));
+    await prefs.remove(_attemptKey(uid));
+  }
 
-  static Future<void> _remember(String uid, String id) async =>
-      (await SharedPreferences.getInstance()).setString(_linkKey(uid), id);
+  static int _forgotten = 0;
 
-  Future<QuerySnapshot<Map<String, dynamic>>> _all(String collection) =>
-      _user.collection(collection).get(_server).timeout(_timeout);
+  /// Hesap silinirken yükleme başlamaz; silinen kopya yeniden oluşmasın.
+  static bool paused = false;
 
-  Future<void> _commit(List<void Function(WriteBatch)> writes) async {
+  /// Süren yükleme; hatası burada taşınmaz.
+  static Future<void>? _active;
+
+  static Future<void> _remember(String uid, String id) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_linkKey(uid), id);
+    await prefs.remove(_attemptKey(uid));
+  }
+
+  /// Başlamış ama bittiği öğrenilememiş yüklemenin kimliği.
+  static String _attemptKey(String uid) => 'cloud_attempt_$uid';
+
+  Future<QuerySnapshot<Map<String, dynamic>>> _all(String collection) async {
+    await _prepare();
+    return _user.collection(collection).get(_server).timeout(_timeout);
+  }
+
+  /// İşlem (transaction) kullanılır: toplu yazma bağlantı kesilince sıraya
+  /// girer ve kullanıcıya hata gösterildikten sonra kendiliğinden tamamlanırdı.
+  Future<void> _commit(List<void Function(Transaction)> writes) async {
     for (var i = 0; i < writes.length; i += _batchSize) {
-      final batch = _store.batch();
-      for (final write in writes.skip(i).take(_batchSize)) {
-        write(batch);
-      }
-      await batch.commit().timeout(_timeout);
+      await _store.runTransaction(
+        (txn) async {
+          for (final write in writes.skip(i).take(_batchSize)) {
+            write(txn);
+          }
+        },
+        timeout: _timeout,
+      ).timeout(_timeout);
     }
   }
 
   /// Buluttaki kopyanın özeti; kopya yoksa null.
   Future<CloudCopy?> peek() async {
+    await _prepare();
     final meta = await _metadata.get(_server).timeout(_timeout);
     final data = meta.data();
     if (data == null) return null;
@@ -128,15 +176,32 @@ class SyncService {
   }
 
   /// Bulutu [data] ile bire bir eşitler; cihazda silinenler buluttan da
-  /// silinir. Kopyayı bu cihaz yazmadıysa ve [overwrite] verilmediyse
-  /// [CloudConflict] fırlatır.
-  Future<void> upload(UserData data, {bool overwrite = false}) async {
+  /// silinir. Son yüklemeden sonra yalnızca değişen kayıtlar gönderilir.
+  /// Kopyayı bu cihaz yazmadıysa ve [overwrite] verilmediyse [CloudConflict]
+  /// fırlatır.
+  Future<void> upload(UserData data, {bool overwrite = false}) {
+    if (paused) return Future.error(StateError('Uploads are paused'));
+    final run = _upload(data, overwrite);
+    _active = run.then((_) {}, onError: (_) {});
+    return run;
+  }
+
+  Future<void> _upload(UserData data, bool overwrite) async {
     final uid = _uid;
+    final forgotten = _forgotten;
     final prefs = await SharedPreferences.getInstance();
     final copy = await peek();
-    final known = copy == null ||
-        (copy.id != null && copy.id == prefs.getString(_linkKey(uid)));
-    if (!known && !overwrite) throw CloudConflict(copy);
+    final attempt = prefs.getString(_attemptKey(uid));
+    final last = prefs.getString(_linkKey(uid));
+    final ours = copy == null ||
+        (copy.id != null && (copy.id == last || copy.id == attempt));
+    if (!ours && !overwrite) throw CloudConflict(copy);
+
+    // Bulut son yüklediğimiz haldeyse farkı cihazda biliriz. Yarım kalmış bir
+    // yükleme varsa ya da kopya bizim değilse buluttaki kayıtlara bakılır.
+    final intact = copy?.id != null && copy!.id == last && attempt == null;
+    final before = intact ? await CloudIndexStore.read(uid) : const {};
+    final known = before.isNotEmpty;
 
     final rows = {
       'categories': data.categories,
@@ -145,46 +210,58 @@ class SyncService {
       'stock_history': data.stockHistory,
       'price_history': data.priceHistory,
     };
-    final sets = <void Function(WriteBatch)>[];
-    final deletes = <void Function(WriteBatch)>[];
+    final after = <String, Map<String, String>>{};
+    final sets = <void Function(Transaction)>[];
+    final deletes = <void Function(Transaction)>[];
     for (final MapEntry(key: name, value: fields) in _fields.entries) {
       final target = _user.collection(name);
-      final kept = <String>{};
+      final hashes = after[name] = {};
+      final previous = before[name] ?? const {};
       for (final row in rows[name]!) {
         final id = '${row['id']}';
-        kept.add(id);
+        final values = {for (final f in fields.entries) f.value: row[f.key]};
+        hashes[id] = CloudIndexStore.hash(values);
+        if (previous[id] == hashes[id]) continue;
         sets.add(
-          (b) => b.set(target.doc(id), {
-            for (final f in fields.entries) f.value: row[f.key],
-            'syncedAt': FieldValue.serverTimestamp(),
-          }),
+          (t) => t.set(
+            target.doc(id),
+            {...values, 'syncedAt': FieldValue.serverTimestamp()},
+          ),
         );
       }
-      for (final doc in (await _all(name)).docs) {
-        if (!kept.contains(doc.id)) deletes.add((b) => b.delete(doc.reference));
+      final stored = known
+          ? previous.keys
+          : [for (final doc in (await _all(name)).docs) doc.id];
+      for (final id in stored) {
+        if (!hashes.containsKey(id)) deletes.add((t) => t.delete(target.doc(id)));
       }
     }
-    // Önce yeni kayıtlar yazılır; yarıda kalırsa bulutta eksik değil fazla olur.
-    await _commit(sets);
-    await _commit(deletes);
+    if (known && sets.isEmpty && deletes.isEmpty) return;
 
     final random = Random.secure();
     final id = [
       for (var i = 0; i < 4; i++) random.nextInt(1 << 32).toRadixString(16),
     ].join('-');
+    if (forgotten != _forgotten) throw StateError('Records were replaced');
+    await prefs.setString(_attemptKey(uid), id);
+    // Önce yeni kayıtlar yazılır; yarıda kalırsa bulutta eksik değil fazla
+    // olur. Kopyanın kimliği en son, küçük yüklemelerde aynı işlemde yazılır.
     await _commit([
-      (b) => b
-        ..set(
-          _user,
-          {'lastSyncTime': FieldValue.serverTimestamp()},
-          SetOptions(merge: true),
-        )
-        ..set(_metadata, {
-          'copyId': id,
-          'products': data.productCount,
-          'lastSyncTime': FieldValue.serverTimestamp(),
-        }),
+      ...sets,
+      ...deletes,
+      (t) => t.set(
+            _user,
+            {'lastSyncTime': FieldValue.serverTimestamp()},
+            SetOptions(merge: true),
+          ),
+      (t) => t.set(_metadata, {
+            'copyId': id,
+            'products': data.productCount,
+            'lastSyncTime': FieldValue.serverTimestamp(),
+          }),
     ]);
+    if (forgotten != _forgotten) return;
+    await CloudIndexStore.write(uid, after);
     await _remember(uid, id);
   }
 
@@ -209,6 +286,7 @@ class SyncService {
     );
     if (data.isEmpty) return false;
     await apply(data);
+    await CloudIndexStore.clear(uid);
     // Eski sürümlerin kopyasında kimlik yoktur; sonraki yükleme sorar.
     copy.id == null ? await forgetCopy(uid) : await _remember(uid, copy.id!);
     return true;
@@ -217,7 +295,8 @@ class SyncService {
   /// Hesabın buluttaki bütün kayıtlarını siler.
   Future<void> deleteAll() async {
     final uid = _uid;
-    final writes = <void Function(WriteBatch)>[];
+    await _active;
+    final writes = <void Function(Transaction)>[];
     for (final name in [..._fields.keys, 'data']) {
       for (final doc in (await _all(name)).docs) {
         writes.add((b) => b.delete(doc.reference));

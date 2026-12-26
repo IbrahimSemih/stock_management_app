@@ -51,6 +51,34 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
   /// "Yeni ekle" seçilince artar; seçim kutusu bu değer üzerinde takılı kalmaz.
   int _pickerRun = 0;
 
+  /// Formun açıldığı andaki hali; değişiklik olup olmadığı buna göre anlaşılır.
+  late final Object _initial;
+
+  Object get _values => (
+        _name.text,
+        _barcode.text,
+        _model.text,
+        _stock.text,
+        _purchase.text,
+        _sale.text,
+        _description.text,
+        _categoryId,
+        _brandId,
+        _imagePath,
+      );
+
+  Future<void> _confirmLeave() async {
+    if (_phase != PressPhase.idle) return; // Kayıt bitince sayfa kapanır.
+    final navigator = Navigator.of(context);
+    final leave = await confirm(
+      context,
+      title: context.tr('unsaved_changes'),
+      message: context.tr('unsaved_changes_desc'),
+      action: context.tr('leave_without_saving'),
+    );
+    if (leave && mounted) navigator.pop();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -58,6 +86,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
     final p = _original;
     if (p == null) {
       _barcode.text = widget.barcode ?? '';
+      _initial = _values;
       return;
     }
     _name.text = p.name;
@@ -70,6 +99,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
     _categoryId = p.categoryId;
     _brandId = p.brandId;
     _imagePath = p.imagePath;
+    _initial = _values;
   }
 
   String _priceText(double value) {
@@ -151,8 +181,17 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
       action: context.tr('add'),
     );
     if (name == null) return;
-    final id = await provider.addCategory(Category(name: name));
-    if (mounted) setState(() => _categoryId = id);
+    try {
+      // Aynı adlı kategori varsa ikincisi açılmaz, o seçilir.
+      final id = provider.findByName(name)?.id ??
+          await provider.addCategory(Category(name: name));
+      if (mounted) setState(() => _categoryId = id);
+    } catch (e) {
+      debugPrint('Category save error: $e');
+      if (mounted) {
+        showMessage(context, context.tr('save_failed'), error: true);
+      }
+    }
   }
 
   Future<void> _createBrand() async {
@@ -165,12 +204,13 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
     );
     if (name == null) return;
     try {
-      final id = await provider.addBrand(Brand(name: name));
+      final id = provider.findByName(name)?.id ??
+          await provider.addBrand(Brand(name: name));
       if (mounted) setState(() => _brandId = id);
-    } catch (_) {
-      // Marka adı veritabanında benzersizdir.
+    } catch (e) {
+      debugPrint('Brand save error: $e');
       if (mounted) {
-        showMessage(context, context.tr('name_in_use'), error: true);
+        showMessage(context, context.tr('save_failed'), error: true);
       }
     }
   }
@@ -191,8 +231,6 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
     final products = context.read<ProductProvider>();
     final history = context.read<StockHistoryProvider>();
     final navigator = Navigator.of(context);
-    final adjustNote = context.tr('stock_adjustment');
-    final initialNote = context.tr('initial_stock');
     final old = _original;
     final now = DateTime.now().toIso8601String();
     final stock = int.parse(_stock.text);
@@ -217,11 +255,11 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
 
     try {
       if (old == null) {
-        await products.addProduct(product, initialStockNote: initialNote);
+        await products.addProduct(product);
       } else {
-        await products.updateProduct(product, stockNote: adjustNote);
+        await products.updateProduct(product);
       }
-      await history.loadHistory();
+      await history.loadNew();
       if (!mounted) return;
       HapticFeedback.lightImpact();
       setState(() => _phase = PressPhase.done);
@@ -253,7 +291,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
         ? context.tr('enter_valid_price')
         : null;
 
-    return Scaffold(
+    final page = Scaffold(
       appBar: AppBar(
         title: Text(context.tr(isNew ? 'add_product' : 'edit_product')),
       ),
@@ -466,6 +504,26 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
           ),
         ),
       ),
+    );
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        _name,
+        _barcode,
+        _model,
+        _stock,
+        _purchase,
+        _sale,
+        _description,
+      ]),
+      builder: (context, child) => PopScope(
+        canPop: _phase == PressPhase.idle && _values == _initial,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _confirmLeave();
+        },
+        child: child!,
+      ),
+      child: page,
     );
   }
 

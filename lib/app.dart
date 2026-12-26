@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import 'providers/inventory/product_provider.dart';
 import 'providers/inventory/category_provider.dart';
 import 'providers/inventory/brand_provider.dart';
-import 'providers/stock/price_history_provider.dart';
 import 'providers/settings_provider.dart';
 import 'providers/auth_provider.dart';
 import 'providers/stock/stock_history_provider.dart';
@@ -12,6 +11,7 @@ import 'providers/sync_provider.dart';
 import 'utils/app_theme.dart';
 import 'utils/constants.dart';
 import 'routes.dart';
+import 'services/inventory_repository.dart';
 import 'widgets/session_guard.dart';
 import 'widgets/status_bar_wrapper.dart';
 import 'l10n/app_localizations.dart';
@@ -34,12 +34,16 @@ class SmartStockApp extends StatelessWidget {
         ),
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         // Veriler login sonrası yüklenecek, app başlangıcında yükleme yapılmayacak
-        ChangeNotifierProvider(create: (_) => ProductProvider()),
-        ChangeNotifierProvider(create: (_) => CategoryProvider()),
-        ChangeNotifierProvider(create: (_) => BrandProvider()),
-        ChangeNotifierProvider(create: (_) => StockHistoryProvider()),
-        ChangeNotifierProvider(create: (_) => PriceHistoryProvider()),
-        ChangeNotifierProvider(create: (_) => SyncProvider()),
+        Provider(create: (_) => InventoryRepository()),
+        ChangeNotifierProvider(create: (c) => ProductProvider(c.read())),
+        ChangeNotifierProvider(create: (c) => CategoryProvider(c.read())),
+        ChangeNotifierProvider(create: (c) => BrandProvider(c.read())),
+        ChangeNotifierProvider(create: (c) => StockHistoryProvider(c.read())),
+        // Ekranı açılmasa da değişiklikleri izleyip yüklemelidir.
+        ChangeNotifierProvider(
+          lazy: false,
+          create: (c) => SyncProvider(repository: c.read()),
+        ),
       ],
       child: Consumer<SettingsProvider>(
         builder: (context, settings, _) {

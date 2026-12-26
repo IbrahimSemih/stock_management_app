@@ -163,11 +163,14 @@ class RestockRow extends StatelessWidget {
   }
 }
 
-/// Eski sürümlerin İngilizce sabit notunu çevirir.
+/// Hareketin nedeni ve kullanıcının notu; ikisi de yoksa null.
 String? movementNote(BuildContext context, StockHistory h) {
-  final note = h.note?.trim();
-  if (note == null || note.isEmpty) return null;
-  return note == 'Initial stock' ? context.tr('initial_stock') : note;
+  final note = h.note?.trim() ?? '';
+  final parts = [
+    if (h.reason != null) context.tr(h.reason!.labelKey),
+    if (note.isNotEmpty) note,
+  ];
+  return parts.isEmpty ? null : parts.join(' – ');
 }
 
 /// Hareketin ürün adı; silinmiş ürün belirtilir.

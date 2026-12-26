@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import '../../services/db_helper.dart';
 import '../../models/category.dart';
+import '../../services/inventory_repository.dart';
+import '../../utils/stock_stats.dart';
 
 class CategoryProvider with ChangeNotifier {
-  final DBHelper _db = DBHelper.instance;
+  CategoryProvider([InventoryRepository? repository])
+      : _repository = repository ?? InventoryRepository();
+
+  final InventoryRepository _repository;
   List<Category> _categories = [];
 
   List<Category> get categories => _categories;
@@ -15,70 +18,25 @@ class CategoryProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  String? get _currentUserId => FirebaseAuth.instance.currentUser?.uid;
-
   Future<void> loadCategories() async {
-    final userId = _currentUserId;
-    // Sadece mevcut kullanıcının verilerini göster (user_id NULL olanları gösterme)
-    final rows = await _db.query(
-      'categories',
-      where: userId != null
-          ? 'user_id = ?'
-          : '1 = 0', // Kullanıcı yoksa hiçbir şey gösterme
-      whereArgs: userId != null ? [userId] : null,
-      orderBy: 'name COLLATE NOCASE',
-    );
-    _categories = rows.map((r) => Category.fromMap(r)).toList();
+    _categories = sortedByName(await _repository.categories(), (x) => x.name);
     notifyListeners();
   }
 
-  Future<int> addCategory(Category c) async {
-    final categoryMap = c.toMap();
-    final userId = _currentUserId;
-    if (userId != null) {
-      final db = await _db.database;
-      final tableInfo = await db.rawQuery('PRAGMA table_info(categories)');
-      final columnNames = tableInfo.map((row) => row['name'] as String).toSet();
-      if (columnNames.contains('user_id')) {
-        categoryMap['user_id'] = userId;
-      }
-    }
-    final id = await _db.insert('categories', categoryMap);
+  /// Aynı adlı kayıt; büyük/küçük harf farkı sayılmaz.
+  Category? findByName(String name) =>
+      categories.where((x) => sameName(x.name, name)).firstOrNull;
+
+  Future<int> addCategory(Category category) async {
+    final id = await _repository.saveCategory(category);
     await loadCategories();
     return id;
   }
 
-  Future<int> updateCategory(Category category) async {
-    final categoryMap = category.toMap();
-    final userId = _currentUserId;
-    if (userId == null) return 0;
+  Future<void> updateCategory(Category category) => addCategory(category);
 
-    final db = await _db.database;
-    final tableInfo = await db.rawQuery('PRAGMA table_info(categories)');
-    final columnNames = tableInfo.map((row) => row['name'] as String).toSet();
-    if (columnNames.contains('user_id')) {
-      categoryMap['user_id'] = userId;
-    }
-    final res = await _db.update(
-      'categories',
-      categoryMap,
-      'id = ? AND user_id = ?',
-      [category.id, userId],
-    );
+  Future<void> deleteCategory(int id) async {
+    await _repository.deleteCategory(id);
     await loadCategories();
-    return res;
-  }
-
-  Future<int> deleteCategory(int id) async {
-    final userId = _currentUserId;
-    if (userId == null) return 0;
-
-    final res = await _db.delete('categories', 'id = ? AND user_id = ?', [
-      id,
-      userId,
-    ]);
-    await loadCategories();
-    return res;
   }
 }
-

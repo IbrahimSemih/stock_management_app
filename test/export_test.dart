@@ -5,8 +5,10 @@ import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:path/path.dart' as p;
+import 'package:pdf/pdf.dart' show TtfParser;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:stock_management/l10n/app_localizations.dart';
+import 'package:stock_management/providers/settings_provider.dart';
 import 'package:stock_management/services/db_helper.dart';
 import 'package:stock_management/services/export_service.dart';
 
@@ -86,6 +88,7 @@ void main() {
       final path = await ExportService.exportToPDF(
         'u1',
         l10n,
+        currency: lang == 'tr' ? 'TRY' : 'EUR',
         currencySymbol: lang == 'tr' ? '₺' : '€',
       );
       final bytes = File(path).readAsBytesSync();
@@ -96,4 +99,18 @@ void main() {
       }
     });
   }
+
+  test('her para birimi PDF yazı tipiyle yazılabilir', () async {
+    for (final name in ['Roboto-Regular', 'Roboto-Bold']) {
+      final font = TtfParser(await rootBundle.load('assets/fonts/$name.ttf'));
+      for (final c in SettingsProvider.availableCurrencies) {
+        final unit = ExportService.pdfCurrency(c['code']!, c['symbol']!);
+        expect(
+          unit.runes.where((r) => !font.charToGlyphIndexMap.containsKey(r)),
+          isEmpty,
+          reason: c['code'],
+        );
+      }
+    }
+  });
 }

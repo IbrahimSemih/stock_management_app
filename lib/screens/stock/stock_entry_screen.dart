@@ -9,6 +9,7 @@ import '../../providers/stock/stock_history_provider.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
 import '../../utils/formatters.dart';
+import '../../utils/movement_reason.dart';
 import '../../utils/stock_stats.dart';
 import '../../widgets/data_rows.dart';
 import '../../widgets/motion.dart';
@@ -29,7 +30,7 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
   final _note = TextEditingController();
   late int? _productId = widget.productId;
   late String _type = widget.type;
-  String? _reason;
+  MovementReason? _reason;
   DateTime _date = DateTime.now();
   PressPhase _phase = PressPhase.idle;
 
@@ -97,19 +98,17 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
     final products = context.read<ProductProvider>();
     final history = context.read<StockHistoryProvider>();
     final navigator = Navigator.of(context);
-    final note = [
-      if (_reason != null) context.tr(_reason!),
-      if (_note.text.trim().isNotEmpty) _note.text.trim(),
-    ].join(' – ');
+    final note = _note.text.trim();
     try {
       await products.changeStock(
         product.id!,
         _value,
         _type,
+        reason: _reason,
         note: note.isEmpty ? null : note,
         date: _date,
       );
-      await history.loadHistory();
+      await history.loadNew();
       if (!mounted) return;
       HapticFeedback.lightImpact();
       setState(() => _phase = PressPhase.done);
@@ -141,12 +140,16 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
     final short = product != null && !_isIn && _value > stock;
     final ready = product != null && _value > 0 && !short;
     final reasons = _isIn
-        ? const ['reason_purchase', 'reason_return', 'reason_count']
+        ? const [
+            MovementReason.purchase,
+            MovementReason.customerReturn,
+            MovementReason.count,
+          ]
         : const [
-            'reason_sale',
-            'reason_waste',
-            'reason_supplier_return',
-            'reason_count',
+            MovementReason.sale,
+            MovementReason.waste,
+            MovementReason.supplierReturn,
+            MovementReason.count,
           ];
 
     return Scaffold(
@@ -279,7 +282,7 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
             children: [
               for (final r in reasons)
                 PressScale(child: ChoiceChip(
-                  label: Text(context.tr(r)),
+                  label: Text(context.tr(r.labelKey)),
                   selected: _reason == r,
                   onSelected: (on) => setState(() => _reason = on ? r : null),
                 )),

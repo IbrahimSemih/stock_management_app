@@ -77,6 +77,7 @@ class BackupService {
             whereArgs: [uid],
           );
         }
+        await txn.delete('cloud_rows');
       });
       await db.execute('VACUUM');
       for (final row in await db.query('products', columns: ['image_path'])) {

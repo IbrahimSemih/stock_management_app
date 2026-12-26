@@ -41,7 +41,7 @@ class Product {
     id: map['id'] as int?,
     name: map['name'] as String,
     barcode: map['barcode'] as String?,
-    categoryId: map['category_id'] as int,
+    categoryId: map['category_id'] as int? ?? 0,
     brandId: map['brand_id'] as int?,
     model: map['model'] as String?,
     stock: map['stock'] as int,
@@ -49,8 +49,8 @@ class Product {
     salePrice: (map['sale_price'] as num).toDouble(),
     imagePath: map['image_path'] as String?,
     description: map['description'] as String?,
-    createdAt: map['created_at'] as String,
-    updatedAt: map['updated_at'] as String,
+    createdAt: map['created_at'] as String? ?? '',
+    updatedAt: map['updated_at'] as String? ?? '',
     deletedAt: map['deleted_at'] as String?,
   );
 

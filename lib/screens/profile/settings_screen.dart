@@ -7,7 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/inventory/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/sync_provider.dart';
-import '../../services/db_helper.dart';
+import '../../services/inventory_repository.dart';
 import '../../services/backup_service.dart';
 import '../../services/export_service.dart';
 import '../../services/sync_service.dart';
@@ -252,8 +252,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           action: context.tr('restore'),
         );
         if (!ok) return;
-        await BackupService.restore(backup, uid);
         await SyncService.forgetCopy(uid);
+        await BackupService.restore(backup, uid);
+        if (!mounted) return;
+        await context.read<SyncProvider>().markChanged();
         if (!mounted) return;
         await loadAllData(context);
         if (mounted) showMessage(context, context.tr('database_restored'));
@@ -274,8 +276,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final uid = _uid;
     if (uid == null) return;
     await _run(() async {
-      await DBHelper.instance.clearUserData(uid);
+      final repository = context.read<InventoryRepository>();
       await SyncService.forgetCopy(uid);
+      await repository.clear();
       if (!mounted) return;
       clearAllData(context);
       showMessage(context, context.tr('data_cleared'));
@@ -284,11 +287,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// Çıkış cihazdaki verileri sildiği için önce yedek almayı önerir.
   Future<void> _logout() async {
+    final sync = context.read<SyncProvider>();
+    if (sync.hasPending) await _run(sync.flush, 'sync_failed');
+    if (!mounted) return;
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(context.tr('logout')),
-        content: Text(context.tr('logout_data_warning')),
+        content: Text(
+          [
+            context.tr('logout_data_warning'),
+            if (sync.hasPending) context.tr('logout_pending_warning'),
+          ].join('\n\n'),
+        ),
         actionsOverflowButtonSpacing: Gap.xs,
         actions: [
           TextButton(
@@ -319,7 +330,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!ok) showMessage(context, context.tr('error_logout'), error: true);
     if (auth.user != null) return;
     clearAllData(context);
-    context.read<SyncProvider>().reset();
     Navigator.pushNamedAndRemoveUntil(
       context,
       AppConstants.routeLogin,
@@ -492,10 +502,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ActionRow(
           icon: Icons.sync,
           title: context.tr('sync_now'),
-          subtitle: sync.lastSyncTime == null
-              ? context.tr('never_synced')
-              : '${context.tr('last_sync')}: '
-                  '${context.dateTime(sync.lastSyncTime!.toIso8601String())}',
+          subtitle: sync.needsDecision
+              ? context.tr('cloud_needs_decision')
+              : [
+                  if (sync.hasPending) context.tr('cloud_pending'),
+                  sync.lastSyncTime == null
+                      ? context.tr('never_synced')
+                      : '${context.tr('last_sync')}: '
+                          '${context.dateTime(sync.lastSyncTime!.toIso8601String())}',
+                ].join('\n'),
           onTap: sync.isSyncing ? null : _sync,
           trailing: sync.isSyncing
               ? const SizedBox.square(

@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import '../l10n/app_localizations.dart';
 import '../models/product.dart';
 import '../utils/constants.dart';
+import '../utils/stock_stats.dart';
 import 'db_helper.dart';
 
 /// Ürün listesini uygulamanın dilinde Excel ve PDF olarak dışa aktarır.
@@ -17,15 +18,14 @@ import 'db_helper.dart';
 class ExportService {
   static const _folder = 'ss_export';
 
-  static Future<List<Product>> _products(String uid) async => [
-        for (final row in await DBHelper.instance.query(
-          'products',
-          where: 'user_id = ? AND deleted_at IS NULL',
-          whereArgs: [uid],
-          orderBy: 'name COLLATE NOCASE',
-        ))
-          Product.fromMap(row),
-      ];
+  static Future<List<Product>> _products(String uid) async {
+    final rows = await DBHelper.instance.query(
+      'products',
+      where: 'user_id = ? AND deleted_at IS NULL',
+      whereArgs: [uid],
+    );
+    return sortedByName(rows.map(Product.fromMap), (p) => p.name);
+  }
 
   /// Kategori numarası → adı.
   static Future<Map<int, String>> _categories(String uid) async => {
@@ -90,9 +90,15 @@ class ExportService {
     return _write(excel.encode()!, 'xlsx');
   }
 
+  /// Fiyatın başına yazılacak simge. PDF yazı tipinde Arapça harf olmadığından
+  /// Riyal ve Dirhem'de simge yerine para biriminin kodu yazılır.
+  static String pdfCurrency(String code, String symbol) =>
+      RegExp('[\u0600-\u06FF]').hasMatch(symbol) ? '$code ' : symbol;
+
   static Future<String> exportToPDF(
     String uid,
     AppLocalizations l10n, {
+    required String currency,
     required String currencySymbol,
   }) async {
     Future<pw.Font> font(String name) async =>
@@ -108,7 +114,8 @@ class ExportService {
       locale: lang,
       decimalDigits: 2,
     );
-    String price(double value) => '$currencySymbol${money.format(value)}';
+    final unit = pdfCurrency(currency, currencySymbol);
+    String price(double value) => '$unit${money.format(value)}';
     double valueOf(Product product) => product.stock * product.purchasePrice;
 
     final title = l10n.tr('stock_report');

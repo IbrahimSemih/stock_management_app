@@ -20,9 +20,11 @@ import 'package:stock_management/screens/reports/reports_screen.dart';
 import 'package:stock_management/screens/stock/stock_history_screen.dart';
 import 'package:stock_management/services/backup_service.dart';
 import 'package:stock_management/services/db_helper.dart';
+import 'package:stock_management/services/inventory_repository.dart';
 import 'package:stock_management/services/sync_service.dart';
 import 'package:stock_management/services/user_data.dart';
 import 'package:stock_management/utils/app_theme.dart';
+import 'package:stock_management/utils/movement_reason.dart';
 
 class FixedHistory extends StockHistoryProvider {
   FixedHistory(this._items);
@@ -58,7 +60,9 @@ void main() {
       (call) async =>
           call.method == 'getTemporaryDirectory' ? temp.path : docs.path,
     );
-    products = ProductProvider(auth: auth);
+    products = ProductProvider(
+      InventoryRepository(account: () => auth.currentUser?.uid),
+    );
   });
   tearDown(() async {
     await db.closeDatabase();
@@ -96,10 +100,7 @@ void main() {
       products.changeStock(id, 2, 'IN'),
       products.changeStock(id, 4, 'OUT'),
     ]);
-    await products.updateProduct(
-      products.findById(id)!..stock = 7,
-      stockNote: 'sayım',
-    );
+    await products.updateProduct(products.findById(id)!..stock = 7);
     expect(products.findById(id)!.stock, 7);
     expect((await movements()).reduce((a, b) => a + b), 7);
   });
@@ -210,6 +211,8 @@ void main() {
       type: 'OUT',
       amount: 3,
       date: DateTime.now().toIso8601String(),
+      reason: MovementReason.sale,
+      note: 'fuar',
     );
     tester.view
       ..physicalSize = const Size(400, 1600)
@@ -245,6 +248,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Kalem (silindi)'), findsOneWidget);
+      expect(
+        find.textContaining(
+          screen is ReportsScreen ? 'Çıkış · Satış' : 'Satış – fuar',
+        ),
+        findsOneWidget,
+      );
     }
   });
 }

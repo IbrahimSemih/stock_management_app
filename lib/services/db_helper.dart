@@ -1,187 +1,97 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
+import '../utils/movement_reason.dart';
 import 'user_data.dart';
 
+/// Veritabanını açar, kurar ve eski sürümleri yükseltir.
+///
+/// Kurulum ve yükseltme sqflite'ın tek bir işleminde çalışır: bir adım
+/// başarısız olursa veritabanı eski halinde kalır ve hata gizlenmez.
 class DBHelper {
   static const _dbName = 'smartstock.db';
-  static const _dbVersion = 4;
-  static Database? _database;
+  static const _dbVersion = 5;
+  static Future<Database>? _opening;
   DBHelper._privateConstructor();
   static final DBHelper instance = DBHelper._privateConstructor();
 
-  Future<Database> get database async {
-    if (_database != null) return _database!;
-    _database = await _initDatabase();
-    return _database!;
-  }
+  /// Aynı anda gelen istekler tek bir açılışı bekler.
+  Future<Database> get database => _opening ??= _open();
 
-  Future<Database> _initDatabase() async {
-    final documentsDirectory = await getApplicationDocumentsDirectory();
-    final path = join(documentsDirectory.path, _dbName);
-    final db = await openDatabase(
-      path,
-      version: _dbVersion,
-      onCreate: _onCreate,
-      onUpgrade: _onUpgrade,
-    );
-    
-    // Migration sonrası kolonları kontrol et ve ekle
-    await _ensureColumnsExist(db);
-    
-    return db;
-  }
-
-  Future<void> _ensureColumnsExist(DatabaseExecutor db) async {
+  Future<Database> _open() async {
     try {
-      // products tablosundaki kolonları kontrol et
-      final productsTableInfo = await db.rawQuery('PRAGMA table_info(products)');
-      final productsColumnNames = productsTableInfo.map((row) => row['name'] as String).toSet();
-      
-      // brand_id kolonu yoksa ekle
-      if (!productsColumnNames.contains('brand_id')) {
-        try {
-          await db.execute('ALTER TABLE products ADD COLUMN brand_id INTEGER');
-          debugPrint('brand_id kolonu eklendi');
-        } catch (e) {
-          if (e.toString().contains('duplicate column')) {
-            debugPrint('brand_id kolonu zaten mevcut');
-          } else {
-            debugPrint('brand_id kolonu eklenirken hata: $e');
-          }
-        }
-      }
-      
-      // model kolonu yoksa ekle
-      if (!productsColumnNames.contains('model')) {
-        try {
-          await db.execute('ALTER TABLE products ADD COLUMN model TEXT');
-          debugPrint('model kolonu eklendi');
-        } catch (e) {
-          if (e.toString().contains('duplicate column')) {
-            debugPrint('model kolonu zaten mevcut');
-          } else {
-            debugPrint('model kolonu eklenirken hata: $e');
-          }
-        }
-      }
-      
-      // Silinen ürünler geçmişleri için işaretlenerek saklanır.
-      if (!productsColumnNames.contains('deleted_at')) {
-        await db.execute('ALTER TABLE products ADD COLUMN deleted_at TEXT');
-      }
-
-      // user_id kolonu yoksa ekle (products)
-      if (!productsColumnNames.contains('user_id')) {
-        try {
-          await db.execute('ALTER TABLE products ADD COLUMN user_id TEXT');
-          debugPrint('user_id kolonu products tablosuna eklendi');
-        } catch (e) {
-          if (e.toString().contains('duplicate column')) {
-            debugPrint('user_id kolonu products tablosunda zaten mevcut');
-          } else {
-            debugPrint('user_id kolonu products tablosuna eklenirken hata: $e');
-          }
-        }
-      }
-      
-      // categories tablosundaki kolonları kontrol et
-      final categoriesTableInfo = await db.rawQuery('PRAGMA table_info(categories)');
-      final categoriesColumnNames = categoriesTableInfo.map((row) => row['name'] as String).toSet();
-      
-      if (!categoriesColumnNames.contains('user_id')) {
-        try {
-          await db.execute('ALTER TABLE categories ADD COLUMN user_id TEXT');
-          debugPrint('user_id kolonu categories tablosuna eklendi');
-        } catch (e) {
-          if (e.toString().contains('duplicate column')) {
-            debugPrint('user_id kolonu categories tablosunda zaten mevcut');
-          } else {
-            debugPrint('user_id kolonu categories tablosuna eklenirken hata: $e');
-          }
-        }
-      }
-      
-      // brands tablosundaki kolonları kontrol et
-      final brandsTableInfo = await db.rawQuery('PRAGMA table_info(brands)');
-      final brandsColumnNames = brandsTableInfo.map((row) => row['name'] as String).toSet();
-      
-      if (!brandsColumnNames.contains('user_id')) {
-        try {
-          await db.execute('ALTER TABLE brands ADD COLUMN user_id TEXT');
-          debugPrint('user_id kolonu brands tablosuna eklendi');
-        } catch (e) {
-          if (e.toString().contains('duplicate column')) {
-            debugPrint('user_id kolonu brands tablosunda zaten mevcut');
-          } else {
-            debugPrint('user_id kolonu brands tablosuna eklenirken hata: $e');
-          }
-        }
-      }
-      
-      // stock_history tablosundaki kolonları kontrol et
-      final stockHistoryTableInfo = await db.rawQuery('PRAGMA table_info(stock_history)');
-      final stockHistoryColumnNames = stockHistoryTableInfo.map((row) => row['name'] as String).toSet();
-      
-      if (!stockHistoryColumnNames.contains('user_id')) {
-        try {
-          await db.execute('ALTER TABLE stock_history ADD COLUMN user_id TEXT');
-          debugPrint('user_id kolonu stock_history tablosuna eklendi');
-        } catch (e) {
-          if (e.toString().contains('duplicate column')) {
-            debugPrint('user_id kolonu stock_history tablosunda zaten mevcut');
-          } else {
-            debugPrint('user_id kolonu stock_history tablosuna eklenirken hata: $e');
-          }
-        }
-      }
-      
-      // price_history tablosundaki kolonları kontrol et
-      try {
-        final priceHistoryTableInfo = await db.rawQuery('PRAGMA table_info(price_history)');
-        final priceHistoryColumnNames = priceHistoryTableInfo.map((row) => row['name'] as String).toSet();
-        
-        if (!priceHistoryColumnNames.contains('user_id')) {
-          try {
-            await db.execute('ALTER TABLE price_history ADD COLUMN user_id TEXT');
-            debugPrint('user_id kolonu price_history tablosuna eklendi');
-          } catch (e) {
-            if (e.toString().contains('duplicate column')) {
-              debugPrint('user_id kolonu price_history tablosunda zaten mevcut');
-            } else {
-              debugPrint('user_id kolonu price_history tablosuna eklenirken hata: $e');
-            }
-          }
-        }
-      } catch (e) {
-        // price_history tablosu yoksa sessizce devam et
-        debugPrint('price_history tablosu kontrol edilemedi: $e');
-      }
-    } catch (e) {
-      debugPrint('Kolon kontrolü hatası: $e');
+      final documentsDirectory = await getApplicationDocumentsDirectory();
+      return await openDatabase(
+        join(documentsDirectory.path, _dbName),
+        version: _dbVersion,
+        onCreate: _onCreate,
+        onUpgrade: _onUpgrade,
+      );
+    } catch (_) {
+      _opening = null; // Sonraki istek yeniden dener.
+      rethrow;
     }
   }
+
+  static const _brands = '''
+    CREATE TABLE brands (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      user_id TEXT
+    )''';
+
+  static const _priceHistory = '''
+    CREATE TABLE IF NOT EXISTS price_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      product_id INTEGER NOT NULL,
+      old_purchase_price REAL,
+      new_purchase_price REAL,
+      old_sale_price REAL,
+      new_sale_price REAL,
+      date TEXT,
+      user_id TEXT
+    )''';
+
+  /// Bulut kopyasına en son yüklenen kayıtların özetleri; sonraki yüklemede
+  /// yalnızca değişenler gönderilir.
+  static const _cloudRows = '''
+    CREATE TABLE cloud_rows (
+      user_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      row_id TEXT NOT NULL,
+      hash TEXT NOT NULL,
+      PRIMARY KEY (user_id, kind, row_id)
+    )''';
+
+  static const _indexes = [
+    'CREATE INDEX IF NOT EXISTS products_user ON products(user_id)',
+    'CREATE INDEX IF NOT EXISTS categories_user ON categories(user_id)',
+    'CREATE INDEX IF NOT EXISTS stock_history_user ON stock_history(user_id)',
+    'CREATE INDEX IF NOT EXISTS stock_history_product ON stock_history(product_id)',
+    'CREATE INDEX IF NOT EXISTS price_history_product ON price_history(product_id)',
+  ];
 
   // Marka adı hesap içinde benzersizdir; iki hesap aynı adı kullanabilir.
   static const _brandNameIndex =
       'CREATE UNIQUE INDEX brands_user_name ON brands(user_id, name)';
 
-  FutureOr<void> _onCreate(Database db, int version) async {
-    await db.execute('''
+  static Future<void> _onCreate(Database db, int version) async {
+    for (final sql in [
+      '''
       CREATE TABLE categories (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL
-      );
-    ''');
-
-    await db.execute('''
+        name TEXT NOT NULL,
+        user_id TEXT
+      )''',
+      '''
       CREATE TABLE products (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         barcode TEXT,
         category_id INTEGER,
+        brand_id INTEGER,
+        model TEXT,
         stock INTEGER NOT NULL DEFAULT 0,
         purchase_price REAL NOT NULL DEFAULT 0,
         sale_price REAL NOT NULL DEFAULT 0,
@@ -189,133 +99,63 @@ class DBHelper {
         description TEXT,
         created_at TEXT,
         updated_at TEXT,
-        FOREIGN KEY(category_id) REFERENCES categories(id)
-      );
-    ''');
-
-    await db.execute('''
+        deleted_at TEXT,
+        user_id TEXT
+      )''',
+      '''
       CREATE TABLE stock_history (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         product_id INTEGER NOT NULL,
         type TEXT NOT NULL,
         amount INTEGER NOT NULL,
         date TEXT,
+        reason TEXT,
         note TEXT,
-        FOREIGN KEY(product_id) REFERENCES products(id)
-      );
-    ''');
-
-    await db.execute('''
-      CREATE TABLE brands (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
         user_id TEXT
-      );
-    ''');
-    await db.execute(_brandNameIndex);
-
-    await db.execute('''
-      CREATE TABLE price_history (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        product_id INTEGER NOT NULL,
-        old_purchase_price REAL,
-        new_purchase_price REAL,
-        old_sale_price REAL,
-        new_sale_price REAL,
-        date TEXT,
-        FOREIGN KEY(product_id) REFERENCES products(id)
-      );
-    ''');
-
-    // Seed default category
-    await db.insert('categories', {'name': 'Default'});
+      )''',
+      _brands,
+      _brandNameIndex,
+      _priceHistory,
+      _cloudRows,
+      ..._indexes,
+    ]) {
+      await db.execute(sql);
+    }
   }
 
-  FutureOr<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    if (oldVersion < 2) {
-      try {
-        // Add brands table
-        await db.execute('''
-          CREATE TABLE IF NOT EXISTS brands (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL UNIQUE
-          );
-        ''');
-
-        // Add price_history table
-        await db.execute('''
-          CREATE TABLE IF NOT EXISTS price_history (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            product_id INTEGER NOT NULL,
-            old_purchase_price REAL,
-            new_purchase_price REAL,
-            old_sale_price REAL,
-            new_sale_price REAL,
-            date TEXT,
-            FOREIGN KEY(product_id) REFERENCES products(id)
-          );
-        ''');
-
-        // Add brand_id and model columns to products table
-        final tableInfo = await db.rawQuery('PRAGMA table_info(products)');
-        final columnNames = tableInfo.map((row) => row['name'] as String).toSet();
-        
-        if (!columnNames.contains('brand_id')) {
-          try {
-            await db.execute('ALTER TABLE products ADD COLUMN brand_id INTEGER');
-            debugPrint('brand_id column added in migration');
-          } catch (e) {
-            debugPrint('brand_id column might already exist: $e');
-          }
-        }
-        
-        if (!columnNames.contains('model')) {
-          try {
-            await db.execute('ALTER TABLE products ADD COLUMN model TEXT');
-            debugPrint('model column added in migration');
-          } catch (e) {
-            debugPrint('model column might already exist: $e');
-          }
-        }
-      } catch (e) {
-        debugPrint('Migration error: $e');
-      }
-    }
-    
-    if (oldVersion < 3) {
-      try {
-        // Add user_id columns to all tables
-        await db.execute('ALTER TABLE products ADD COLUMN user_id TEXT');
-        await db.execute('ALTER TABLE categories ADD COLUMN user_id TEXT');
-        await db.execute('ALTER TABLE brands ADD COLUMN user_id TEXT');
-        await db.execute('ALTER TABLE stock_history ADD COLUMN user_id TEXT');
-        try {
-          await db.execute('ALTER TABLE price_history ADD COLUMN user_id TEXT');
-        } catch (e) {
-          debugPrint('price_history user_id might already exist: $e');
-        }
-        debugPrint('user_id columns added in migration to version 3');
-      } catch (e) {
-        debugPrint('Migration to version 3 error: $e');
-      }
-    }
-
-    if (oldVersion < 4) {
-      await _ensureColumnsExist(db);
-      // Marka adındaki hesaplar arası benzersizlik kaldırılır.
-      await db.execute('''
-        CREATE TABLE brands_new (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          name TEXT NOT NULL,
-          user_id TEXT
-        );
-      ''');
+  static Future<void> _onUpgrade(Database db, int from, int to) async {
+    if (from < 2) {
       await db.execute(
-        'INSERT INTO brands_new (id, name, user_id) '
-        'SELECT id, name, user_id FROM brands',
+        _brands.replaceFirst('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS'),
       );
-      await db.execute('DROP TABLE brands');
-      await db.execute('ALTER TABLE brands_new RENAME TO brands');
+      await db.execute(_priceHistory);
+    }
+    if (from < 5) {
+      // Eski sürümler sütun ekleyemediğinde hatayı gizleyip devam ediyordu;
+      // bu yüzden sürüm numarasına güvenilmez, eksik olanlar eklenir.
+      await _addMissing(db, 'products', const [
+        'brand_id INTEGER',
+        'model TEXT',
+        'deleted_at TEXT',
+        'user_id TEXT',
+      ]);
+      await _addMissing(db, 'stock_history', const [
+        'reason TEXT',
+        'user_id TEXT',
+      ]);
+      for (final table in ['categories', 'brands', 'price_history']) {
+        await _addMissing(db, table, const ['user_id TEXT']);
+      }
+    }
+    if (from < 4) {
+      // Marka adındaki hesaplar arası benzersizlik kaldırılır.
+      await db.execute('ALTER TABLE brands RENAME TO brands_old');
+      await db.execute(_brands);
+      await db.execute(
+        'INSERT INTO brands (id, name, user_id) '
+        'SELECT id, name, user_id FROM brands_old',
+      );
+      await db.execute('DROP TABLE brands_old');
       await db.execute(_brandNameIndex);
       // Eski sürümler fiyat geçmişine hesap bilgisi yazmıyordu.
       await db.execute(
@@ -323,56 +163,87 @@ class DBHelper {
         'WHERE products.id = price_history.product_id) WHERE user_id IS NULL',
       );
     }
+    if (from < 5) {
+      await _separateReasons(db);
+      // Eski sürüm bu veritabanını bir kez açtıysa tablo ve dizinler durur,
+      // ama özetler artık güncel değildir.
+      await db.execute('DROP TABLE IF EXISTS cloud_rows');
+      await db.execute(_cloudRows);
+      for (final sql in _indexes) {
+        await db.execute(sql);
+      }
+    }
   }
 
-  Future<int> insert(String table, Map<String, dynamic> values) async {
-    final db = await database;
-    return await db.insert(table, values);
+  static Future<void> _addMissing(
+    Database db,
+    String table,
+    List<String> columns,
+  ) async {
+    final existing = await UserData.columnsOf(db, table);
+    for (final column in columns) {
+      if (!existing.contains(column.split(' ').first)) {
+        await db.execute('ALTER TABLE $table ADD COLUMN $column');
+      }
+    }
   }
+
+  /// Hareket nedeni önceden kaydedildiği dilde notun içinde duruyordu.
+  static Future<void> _separateReasons(Database db) async {
+    final notes = await db.rawQuery(
+      'SELECT DISTINCT note FROM stock_history WHERE note IS NOT NULL',
+    );
+    for (final row in notes) {
+      final (reason, rest) =
+          MovementReason.fromOldNote(row['note'] as String?);
+      if (reason == null) continue;
+      await db.update(
+        'stock_history',
+        {'reason': reason.code, 'note': rest},
+        where: 'note = ? AND reason IS NULL',
+        whereArgs: [row['note']],
+      );
+    }
+  }
+
+  Future<int> insert(String table, Map<String, dynamic> values) async =>
+      (await database).insert(table, values);
 
   Future<int> update(
     String table,
     Map<String, dynamic> values,
     String where,
     List<dynamic> whereArgs,
-  ) async {
-    final db = await database;
-    return await db.update(table, values, where: where, whereArgs: whereArgs);
-  }
+  ) async =>
+      (await database).update(table, values, where: where, whereArgs: whereArgs);
 
   Future<int> delete(
     String table,
     String where,
     List<dynamic> whereArgs,
-  ) async {
-    final db = await database;
-    return await db.delete(table, where: where, whereArgs: whereArgs);
-  }
+  ) async =>
+      (await database).delete(table, where: where, whereArgs: whereArgs);
 
   Future<List<Map<String, dynamic>>> query(
     String table, {
     String? where,
     List<dynamic>? whereArgs,
     String? orderBy,
-  }) async {
-    final db = await database;
-    return await db.query(
-      table,
-      where: where,
-      whereArgs: whereArgs,
-      orderBy: orderBy,
-    );
-  }
+  }) async =>
+      (await database).query(
+        table,
+        where: where,
+        whereArgs: whereArgs,
+        orderBy: orderBy,
+      );
 
-  Future<void> execute(String sql) async {
-    final db = await database;
-    await db.execute(sql);
-  }
+  Future<void> execute(String sql) async => (await database).execute(sql);
 
   /// Bağlantıyı kapatır; sonraki kullanımda yeniden açılır.
   Future<void> closeDatabase() async {
-    await _database?.close();
-    _database = null;
+    final opening = _opening;
+    _opening = null;
+    await (await opening)?.close();
   }
 
   /// Bir hesabın bütün kayıtlarını siler; null, sahipsiz kayıtlardır.

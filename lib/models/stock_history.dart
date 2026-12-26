@@ -1,9 +1,14 @@
+import '../utils/movement_reason.dart';
+
 class StockHistory {
   int? id;
   int productId;
   String type; // "IN" or "OUT"
   int amount;
   String date;
+  MovementReason? reason;
+
+  /// Kullanıcının yazdığı açıklama.
   String? note;
 
   StockHistory({
@@ -12,6 +17,7 @@ class StockHistory {
     required this.type,
     required this.amount,
     required this.date,
+    this.reason,
     this.note,
   });
 
@@ -20,7 +26,8 @@ class StockHistory {
     productId: map['product_id'] as int,
     type: map['type'] as String,
     amount: map['amount'] as int,
-    date: map['date'] as String,
+    date: map['date'] as String? ?? '',
+    reason: MovementReason.fromCode(map['reason']),
     note: map['note'] as String?,
   );
 
@@ -30,6 +37,7 @@ class StockHistory {
     'type': type,
     'amount': amount,
     'date': date,
+    'reason': reason?.code,
     'note': note,
   };
 }

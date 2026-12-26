@@ -7,7 +7,7 @@ import '../../providers/inventory/brand_provider.dart';
 import '../../providers/inventory/category_provider.dart';
 import '../../providers/inventory/product_provider.dart';
 import '../../providers/settings_provider.dart';
-import '../../providers/stock/price_history_provider.dart';
+import '../../services/inventory_repository.dart';
 import '../../providers/stock/stock_history_provider.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
@@ -365,8 +365,8 @@ class _PriceChangesState extends State<_PriceChanges> {
   late Future<List<PriceHistory>> _future = _load();
 
   Future<List<PriceHistory>> _load() => context
-      .read<PriceHistoryProvider>()
-      .getHistoryByProduct(widget.product.id!);
+      .read<InventoryRepository>()
+      .priceHistory(widget.product.id!);
 
   @override
   void didUpdateWidget(_PriceChanges old) {

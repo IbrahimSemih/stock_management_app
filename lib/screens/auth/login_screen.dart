@@ -19,7 +19,14 @@ import 'splash_screen.dart';
 class LoginScreen extends StatefulWidget {
   /// Oturum kendiliğinden kapandı; kayıtların durduğu bildirilir.
   final bool sessionEnded;
-  const LoginScreen({super.key, this.sessionEnded = false});
+
+  /// Oturum açık ama kayıtlar okunamadı.
+  final bool loadFailed;
+  const LoginScreen({
+    super.key,
+    this.sessionEnded = false,
+    this.loadFailed = false,
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -39,7 +46,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _busy = false;
   bool _accepted = false;
   bool _termsMissing = false;
-  String? _errorKey;
+  late String? _errorKey = widget.loadFailed ? 'data_load_failed' : null;
 
   @override
   void dispose() {
@@ -87,7 +94,18 @@ class _LoginScreenState extends State<LoginScreen> {
         _errorKey = auth.errorMessage ?? 'error_generic';
       });
     }
-    await loadAllData(context);
+    try {
+      await loadAllData(context);
+    } catch (e, st) {
+      debugPrint('Load error: $e\n$st');
+      if (!mounted) return;
+      // Hesap hazır; aynı bilgilerle giriş yüklemeyi yeniden dener.
+      return setState(() {
+        _busy = false;
+        _isLogin = true;
+        _errorKey = 'data_load_failed';
+      });
+    }
     if (_isLogin) await _offerCloudCopy();
     if (mounted) {
       Navigator.pushReplacementNamed(context, AppConstants.routeDashboard);

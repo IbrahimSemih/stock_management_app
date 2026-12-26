@@ -27,6 +27,10 @@ class SettingsProvider with ChangeNotifier {
   bool get notificationsEnabled => _notificationsEnabled;
   bool get lowStockAlertsEnabled => _lowStockAlertsEnabled;
 
+  /// Uygulama dilinin kodu; ayarlar yüklenmeden de okunabilir.
+  static Future<String> savedLanguage() async =>
+      (await SharedPreferences.getInstance()).getString(_localeKey) ?? 'tr';
+
   /// Initialize settings from SharedPreferences
   Future<void> loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
