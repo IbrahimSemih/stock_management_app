@@ -93,7 +93,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                   searchKey(p.name).contains(q) ||
                   searchKey(p.model ?? '').contains(q) ||
                   searchKey(p.barcode ?? '').contains(q)) &&
-              (_level == null || stockLevel(p.stock, threshold) == _level) &&
+              (_level == null || levelOf(p, threshold) == _level) &&
               (_categoryId == null || p.categoryId == _categoryId) &&
               (_brandId == null || p.brandId == _brandId),
         )
@@ -217,11 +217,19 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
               _grid ? Icons.view_list_outlined : Icons.grid_view_outlined,
             ),
           ),
-          IconButton(
-            tooltip: context.tr('categories_and_brands'),
-            onPressed: () =>
-                Navigator.pushNamed(context, AppConstants.routeCategories),
-            icon: const Icon(Icons.folder_outlined),
+          PopupMenuButton<String>(
+            tooltip: context.tr('more'),
+            onSelected: (route) => Navigator.pushNamed(context, route),
+            itemBuilder: (ctx) => [
+              PopupMenuItem(
+                value: AppConstants.routeCategories,
+                child: Text(ctx.tr('categories_and_brands')),
+              ),
+              PopupMenuItem(
+                value: AppConstants.routeProductImport,
+                child: Text(ctx.tr('import_products')),
+              ),
+            ],
           ),
           const SizedBox(width: Gap.xs),
         ],
@@ -335,6 +343,11 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
               action: context.tr('add_product'),
               onAction: () =>
                   Navigator.pushNamed(context, AppConstants.routeProductEdit),
+              secondary: context.tr('import_products'),
+              onSecondary: () => Navigator.pushNamed(
+                context,
+                AppConstants.routeProductImport,
+              ),
             );
     }
     if (list.isEmpty) {
@@ -369,7 +382,7 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
         child: ListView.separated(
           padding: const EdgeInsets.only(bottom: 88),
           itemCount: list.length,
-          separatorBuilder: (_, __) => const Divider(indent: 72),
+          separatorBuilder: (_, _) => const Divider(indent: 72),
           itemBuilder: (_, i) => ProductRow(
             list[i],
             onLongPress: () => showProductActions(context, list[i]),
@@ -386,8 +399,8 @@ class _GridTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final level = stockLevel(
-      product.stock,
+    final level = levelOf(
+      product,
       context.watch<SettingsProvider>().lowStockThreshold,
     );
     return Panel(

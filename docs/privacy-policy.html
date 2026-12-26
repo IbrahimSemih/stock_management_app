@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="SmartStock Gizlilik Politikası - Kişisel verilerinizin korunması hakkında bilgi">
     <title>SmartStock - Gizlilik Politikası</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         :root {
             --primary-color: #2563EB;
@@ -96,6 +95,7 @@
         }
 
         .header .subtitle {
+            color: white;
             font-size: 1.125rem;
             opacity: 0.9;
             font-weight: 500;
@@ -418,7 +418,7 @@
             </div>
             <h1>Gizlilik Politikası</h1>
             <p class="subtitle">SmartStock - Profesyonel Stok Yönetimi</p>
-            <div class="last-updated">Son Güncelleme: <span id="date"></span></div>
+            <div class="last-updated">Son Güncelleme: 26 Aralık 2026</div>
         </div>
     </header>
 
@@ -430,12 +430,12 @@
                 <h3>📋 İçindekiler</h3>
                 <ol class="toc-list">
                     <li><a href="#intro">Giriş</a></li>
-                    <li><a href="#data-collected">Toplanan Veriler</a></li>
+                    <li><a href="#data-collected">İşlenen Veriler</a></li>
                     <li><a href="#data-purposes">İşlenme Amaçları</a></li>
                     <li><a href="#data-storage">Veri Saklama</a></li>
                     <li><a href="#data-sharing">Veri Paylaşımı</a></li>
-                    <li><a href="#data-security">Güvenlik Önlemleri</a></li>
-                    <li><a href="#user-rights">Haklarınız</a></li>
+                    <li><a href="#data-security">Veri Güvenliği</a></li>
+                    <li><a href="#user-rights">Haklarınız ve Silme</a></li>
                     <li><a href="#children">Çocukların Gizliliği</a></li>
                     <li><a href="#changes">Politika Değişiklikleri</a></li>
                     <li><a href="#contact">İletişim</a></li>
@@ -446,163 +446,207 @@
             <section class="section" id="intro">
                 <h2><span class="section-number">1</span> Giriş</h2>
                 <p>
-                    SmartStock mobil uygulamasına ("Uygulama") hoş geldiniz. Bu Gizlilik Politikası, kişisel verilerinizin 
-                    nasıl toplandığı, işlendiği, saklandığı ve korunduğu hakkında kapsamlı bilgi vermektedir.
+                    Bu Gizlilik Politikası, SmartStock mobil uygulamasının ("Uygulama") hangi verileri işlediğini,
+                    bunları nerede sakladığını, kimlerle paylaştığını ve nasıl silebileceğinizi açıklar.
                 </p>
                 <p>
-                    Bu Politika, 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK), Avrupa Birliği Genel Veri Koruma 
-                    Tüzüğü (GDPR) ve ilgili mevzuat hükümlerine uygun olarak hazırlanmıştır.
+                    Metin hazırlanırken 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) ve Avrupa Birliği
+                    Genel Veri Koruma Tüzüğü (GDPR) esas alınmıştır.
+                </p>
+                <p>
+                    <strong>Veri sorumlusu:</strong> İbrahim Semih Bakır
+                    (<a href="mailto:devisb35@zohomail.eu">devisb35@zohomail.eu</a>)
                 </p>
                 <div class="highlight-box info">
-                    <p><strong>Önemli:</strong> Uygulamayı kullanarak bu Gizlilik Politikasını okuduğunuzu, anladığınızı 
-                    ve kabul ettiğinizi beyan edersiniz.</p>
+                    <p><strong>Kısaca:</strong> Kullanmak için e-posta adresinizle hesap açarsınız. Ürün ve stok
+                    kayıtlarınız telefonunuzda durur; bulut kopyasını açarsanız bir kopyası Google Firebase'e
+                    yüklenir. Uygulamada reklam ve kullanım takibi yapan bir araç yoktur.</p>
                 </div>
             </section>
 
             <!-- Section 2: Data Collected -->
             <section class="section" id="data-collected">
-                <h2><span class="section-number">2</span> Toplanan Kişisel Veriler</h2>
-                <p>
-                    Uygulama, işlevselliğini sağlamak amacıyla aşağıdaki kategorilerde kişisel verileri toplayabilir:
-                </p>
-
+                <h2><span class="section-number">2</span> İşlenen Veriler</h2>
                 <div class="data-grid">
                     <div class="data-card">
-                        <h4>👤 Kimlik Bilgileri</h4>
+                        <h4>👤 Hesap Bilgileri (zorunlu)</h4>
                         <ul>
-                            <li>E-posta adresi (isteğe bağlı)</li>
+                            <li>E-posta adresi</li>
                             <li>Kullanıcı adı</li>
-                            <li>Profil fotoğrafı (isteğe bağlı)</li>
-                            <li>Telefon numarası (isteğe bağlı)</li>
-                            <li>Şirket adı (isteğe bağlı)</li>
+                            <li>Şifre (Google Firebase tarafından işlenir; biz göremeyiz)</li>
+                            <li>Hesap açılış tarihi ve e-posta doğrulama durumu</li>
                         </ul>
                     </div>
                     <div class="data-card">
-                        <h4>📦 İşletme Verileri</h4>
+                        <h4>📦 İşletme Kayıtları</h4>
                         <ul>
-                            <li>Ürün bilgileri ve stok kayıtları</li>
-                            <li>Kategori ve marka bilgileri</li>
-                            <li>Stok hareket geçmişi</li>
-                            <li>Fiyat bilgileri</li>
-                            <li>Barkod/QR kod verileri</li>
+                            <li>Ürün, barkod, açıklama, stok ve fiyat bilgileri</li>
+                            <li>Kategoriler ve markalar</li>
+                            <li>Stok hareketleri, notları ve fiyat değişiklikleri</li>
+                            <li>Eklediğiniz ürün fotoğrafları</li>
                         </ul>
                     </div>
                     <div class="data-card">
-                        <h4>⚙️ Tercih Verileri</h4>
+                        <h4>⚙️ Tercihler</h4>
                         <ul>
-                            <li>Uygulama tema tercihi</li>
-                            <li>Dil ayarları</li>
-                            <li>Para birimi seçimi</li>
-                            <li>Bildirim tercihleri</li>
-                            <li>Düşük stok eşik değerleri</li>
+                            <li>Tema, dil ve para birimi</li>
+                            <li>Bildirim tercihi, hatırlatma saati ve düşük stok eşiği</li>
+                            <li>Bulut kopyası ayarı ve son yükleme zamanı</li>
                         </ul>
                     </div>
                     <div class="data-card">
-                        <h4>📊 Kullanım Verileri</h4>
+                        <h4>🔧 Teknik Veriler (Google bileşenleri)</h4>
                         <ul>
-                            <li>Uygulama kullanım istatistikleri</li>
-                            <li>Rapor oluşturma verileri</li>
-                            <li>Son senkronizasyon zamanı</li>
-                            <li>Cihaz bilgileri (minimum)</li>
+                            <li>Oturum açarken IP adresi ve cihaz/yazılım bilgisi (Firebase)</li>
+                            <li>Uygulama beklenmedik bir hata verirse hata türü ve kod konumu, cihaz modeli, sistem ve
+                                uygulama sürümü, rastgele üretilen bir kurulum kimliği (Crashlytics)</li>
+                            <li>Barkod okuyucunun cihaz modeli, uygulama sürümü ve performans ölçümleri (ML Kit)</li>
                         </ul>
                     </div>
                 </div>
+                <h3>Bildirimler</h3>
+                <p>
+                    Günlük stok hatırlatması kapalı gelir. Açarsanız bildirimi telefonunuz kendisi hazırlar; ürün
+                    adları bunun için hiçbir yere gönderilmez. Ürün adları kilit ekranında görünebilir; bunu
+                    telefonunuzun bildirim ayarlarından değiştirebilirsiniz.
+                </p>
+                <h3>Kamera ve fotoğraflar</h3>
+                <p>
+                    Kamera yalnızca siz barkod okuttuğunuzda veya ürün fotoğrafı çektiğinizde kullanılır. Barkod
+                    görüntüsü telefonunuzda işlenir, kaydedilmez ve gönderilmez. Galeriden yalnızca seçtiğiniz
+                    fotoğraf alınır. Konum, rehber, telefon numarası veya reklam kimliği istenmez.
+                </p>
             </section>
 
             <!-- Section 3: Data Purposes -->
             <section class="section" id="data-purposes">
-                <h2><span class="section-number">3</span> Kişisel Verilerin İşlenme Amaçları</h2>
-                <p>Toplanan kişisel verileriniz aşağıdaki amaçlarla işlenmektedir:</p>
+                <h2><span class="section-number">3</span> Verilerin İşlenme Amaçları</h2>
                 <ul>
-                    <li><strong>Hizmet Sunumu:</strong> Envanter ve stok yönetimi hizmetlerini sağlamak</li>
-                    <li><strong>Kimlik Doğrulama:</strong> Hesap güvenliğini sağlamak ve yetkisiz erişimi önlemek</li>
-                    <li><strong>Stok Yönetimi:</strong> Stok seviyelerini izlemek ve kritik stok uyarıları sağlamak</li>
-                    <li><strong>Raporlama:</strong> PDF ve Excel formatlarında raporlar oluşturmak</li>
-                    <li><strong>Bulut Yedekleme:</strong> Verilerinizi güvenli şekilde yedeklemek (isteğe bağlı)</li>
-                    <li><strong>Kullanıcı Deneyimi:</strong> Kişiselleştirilmiş deneyim sunmak</li>
-                    <li><strong>Yasal Yükümlülükler:</strong> Yasal gerekliliklerin yerine getirilmesi</li>
+                    <li><strong>Hesap:</strong> Oturum açmanızı, şifrenizi yenilemenizi ve hesabınızın korunmasını sağlamak</li>
+                    <li><strong>Stok yönetimi:</strong> Ürünlerinizi, stok hareketlerinizi ve düşük stok uyarılarını göstermek</li>
+                    <li><strong>Raporlama:</strong> PDF ve Excel dosyalarını telefonunuzda oluşturmak</li>
+                    <li><strong>Bulut kopyası:</strong> Açarsanız kayıtlarınızın kopyasını saklamak ve geri yüklemek</li>
+                    <li><strong>Hata raporları:</strong> Uygulamadaki hataları bulup düzeltmek</li>
+                    <li><strong>Yasal yükümlülükler:</strong> Yasaların gerektirdiği hallerde yükümlülükleri yerine getirmek</li>
                 </ul>
+                <p>Verileriniz reklam, profil çıkarma veya kullanım analizi için kullanılmaz.</p>
             </section>
 
             <!-- Section 4: Data Storage -->
             <section class="section" id="data-storage">
-                <h2><span class="section-number">4</span> Kişisel Verilerin Saklanması</h2>
-                
-                <h3>4.1 Yerel Veri Depolama</h3>
-                <p>
-                    Verileriniz öncelikle cihazınızda SQLite veritabanı kullanılarak yerel olarak saklanır:
-                </p>
+                <h2><span class="section-number">4</span> Verilerin Saklanması</h2>
+                <h3>4.1 Telefonunuzda</h3>
                 <ul>
-                    <li>Tüm ürün, stok ve envanter verileri cihazınızda güvenle saklanır</li>
-                    <li>İnternet bağlantısı gerektirmez</li>
-                    <li>Uygulama tam çevrimdışı modda çalışabilir</li>
-                    <li>Verilerinizin güvenliği cihazınızın güvenlik ayarlarına bağlıdır</li>
+                    <li>Ürün, stok ve fiyat kayıtlarınız ile fotoğraflarınız uygulamanın telefonunuzdaki özel alanında durur</li>
+                    <li>Uygulama bu kayıtları ayrıca şifrelemez; güvenlikleri telefonunuzun ekran kilidine ve ayarlarına bağlıdır</li>
+                    <li>Hesaptan çıkış yaptığınızda o hesabın ürün ve stok kayıtları telefondan silinir. Fotoğraf
+                        dosyaları uygulamanın özel alanında kalır; bulut kopyası geri yüklenince ürünlere yeniden bağlanır. Uygulamayı
+                        kaldırmak bunları da siler</li>
+                    <li>Giriş yaptıktan sonra stok işlemleri internet olmadan da çalışır; hesap ve bulut işlemleri internet gerektirir</li>
                 </ul>
 
-                <h3>4.2 Bulut Veri Depolama (İsteğe Bağlı)</h3>
+                <h3>4.2 Bulut kopyası (isteğe bağlı)</h3>
                 <div class="highlight-box">
-                    <p><strong>Tamamen Opsiyonel:</strong> Bulut yedekleme özelliği tamamen isteğe bağlıdır. 
-                    Bu özelliği kullanmazsanız verileriniz yalnızca cihazınızda saklanır.</p>
+                    <p>Bulut kopyası kapalı gelir. Açmadıkça ürün ve stok kayıtlarınız Firebase'e gönderilmez. Açıkken, kayıtlarınız değiştikçe kopya kendiliğinden güncellenir.</p>
                 </div>
                 <ul>
-                    <li>Kimlik doğrulama verileri şifrelenmiş formatta saklanır</li>
-                    <li>Bulut servis sağlayıcımız GDPR ve KVKK uyumludur</li>
-                    <li>Senkronizasyon özelliğini istediğiniz zaman açıp kapatabilirsiniz</li>
+                    <li>Kategori, marka, ürün, stok hareketi ve fiyat geçmişiniz Google Cloud Firestore'da saklanır; fotoğraflar yüklenmez</li>
+                    <li>Bulut kopyasını kapatmak yeni yüklemeleri durdurur, daha önce yüklenen kopyayı silmez. Kopya, hesabınızı
+                        sildiğinizde veya bizden silinmesini istediğinizde silinir</li>
                 </ul>
+
+                <h3>4.3 Android'in kendi yedeği</h3>
+                <p>
+                    Telefonunuzda Google yedeklemesi açıksa Android, uygulama verilerini kendi Google hesabınıza
+                    yedekleyebilir. Bu yedeğe biz erişemeyiz; telefonunuzun yedekleme ayarlarından kapatabilir
+                    veya silebilirsiniz.
+                </p>
+
+                <h3>4.4 Dosyalar</h3>
+                <p>
+                    Ürün eklemek için seçtiğiniz Excel dosyası yalnızca telefonunuzda okunur.
+                    Yedek, PDF ve Excel dosyalarını yalnızca siz oluşturur ve paylaşırsınız. Paylaştığınız kopyalar
+                    sizin denetiminizdedir. Yedek dosyası şifreli değildir ve fotoğraflarınızı da içerir; güvenli bir yerde saklayın.
+                </p>
+
+                <h3>4.5 Ne kadar süre</h3>
+                <p>
+                    Hesap bilgileriniz ve bulut kopyanız, hesabınızı silene kadar saklanır. Hata raporlarını Google
+                    90 gün saklar. Google, silinen hesap
+                    verilerini kendi yedeklerinden bir süre sonra temizler; süreler Google'ın politikasında yazar.
+                </p>
             </section>
 
             <!-- Section 5: Data Sharing -->
             <section class="section" id="data-sharing">
-                <h2><span class="section-number">5</span> Kişisel Verilerin Paylaşımı</h2>
+                <h2><span class="section-number">5</span> Verilerin Paylaşılması</h2>
                 <div class="highlight-box warning">
-                    <p><strong>Verileriniz satılmaz, takas edilmez veya kiralanmaz.</strong> 
-                    Kişisel verileriniz yalnızca aşağıdaki sınırlı durumlarda paylaşılabilir:</p>
+                    <p><strong>Verileriniz satılmaz, takas edilmez veya kiralanmaz.</strong></p>
                 </div>
+                <p>Uygulama şu Google hizmetlerini kullanır:</p>
                 <ul>
-                    <li><strong>Hizmet Sağlayıcılar:</strong> Firebase kimlik doğrulama ve bulut depolama hizmetleri 
-                    (yalnızca bu özellikleri aktifleştirirseniz)</li>
-                    <li><strong>Yasal Yükümlülükler:</strong> Mahkeme kararları veya yetkili kamu kurumlarının talepleri doğrultusunda</li>
-                    <li><strong>Hakların Korunması:</strong> Güvenlik ihlallerinin önlenmesi veya yasal haklarımızın korunması amacıyla</li>
+                    <li><strong>Firebase Authentication:</strong> Hesap zorunlu olduğu için her kullanıcıda çalışır.
+                        E-posta, kullanıcı adı ve şifrenizi, güvenlik amacıyla da IP adresi ve cihaz/yazılım bilgisini işler</li>
+                    <li><strong>Cloud Firestore:</strong> Yalnızca bulut kopyasını açarsanız kayıtlarınızı saklar</li>
+                    <li><strong>Firebase Crashlytics:</strong> Beklenmedik hataları bildirir. Ürün, stok ve hesap
+                        bilgileriniz rapora eklenmez. Ayarlar &gt; Hata raporları ile kapatabilirsiniz</li>
+                    <li><strong>ML Kit:</strong> Barkod okuyucudur. Görüntüyü ve okunan kodu göndermez; cihaz ve
+                        performans ölçümlerini Google'a iletebilir</li>
                 </ul>
                 <p>
-                    <strong>Bulut yedekleme kullanmazsanız:</strong> Verileriniz hiçbir koşulda üçüncü taraflarla paylaşılmaz.
+                    Bu veriler Google'ın yurt dışındaki sunucularında işlenebilir. Ayrıntılar:
+                    <a href="https://firebase.google.com/support/privacy" target="_blank" rel="noopener">Firebase gizlilik bilgileri</a>,
+                    <a href="https://developers.google.com/ml-kit/terms" target="_blank" rel="noopener">ML Kit koşulları</a>.
+                </p>
+                <p>
+                    Bunların dışında veriler yalnızca mahkeme kararı veya yetkili kamu kurumlarının yasal talebi
+                    olduğunda paylaşılabilir.
                 </p>
             </section>
 
             <!-- Section 6: Data Security -->
             <section class="section" id="data-security">
                 <h2><span class="section-number">6</span> Veri Güvenliği</h2>
-                <p>Kişisel verilerinizin güvenliği için aşağıdaki önlemler uygulanmaktadır:</p>
                 <ul>
-                    <li><strong>Yerel Veri Güvenliği:</strong> Veriler SQLite veritabanında güvenle saklanır</li>
-                    <li><strong>Şifreleme:</strong> Bulut verileri endüstri standardı şifreleme ile korunur</li>
-                    <li><strong>Veri İzolasyonu:</strong> Her kullanıcının verileri birbirinden izole tutulur</li>
-                    <li><strong>Güvenlik İzleme:</strong> Sürekli güvenlik izleme ve tehdit tespiti</li>
-                    <li><strong>Düzenli Güncellemeler:</strong> Güvenlik yamaları ve güncellemeler</li>
+                    <li><strong>İletim:</strong> Firebase ile uygulama arasındaki veriler şifreli bağlantıyla (HTTPS) gider</li>
+                    <li><strong>Bulut:</strong> Google, Firestore'daki verileri sunucularında şifreli saklar</li>
+                    <li><strong>Hesapların ayrılması:</strong> Telefonda ve bulutta kayıtlar hesaba bağlıdır; uygulama her
+                        kullanıcıya yalnızca kendi kayıtlarını gösterir</li>
+                    <li><strong>Şifre:</strong> Şifreniz telefonda kaydedilmez</li>
                 </ul>
+                <p>Hiçbir sistem tam güvenlik sağlayamaz. Güçlü bir şifre ve ekran kilidi kullanmanızı öneririz.</p>
             </section>
 
             <!-- Section 7: User Rights -->
             <section class="section" id="user-rights">
-                <h2><span class="section-number">7</span> Veri Sahibinin Hakları</h2>
-                <p>KVKK'nın 11. maddesi uyarınca aşağıdaki haklara sahipsiniz:</p>
+                <h2><span class="section-number">7</span> Haklarınız ve Verilerinizi Silme</h2>
+                <p>KVKK'nın 11. maddesi kapsamındaki haklarınız arasında şunlar vardır:</p>
                 <ul>
-                    <li><strong>Bilgi Talep Etme:</strong> Kişisel verilerinizin işlenip işlenmediğini öğrenme</li>
-                    <li><strong>Erişim Hakkı:</strong> Kişisel verilerinize ve uygulama verilerinize erişim</li>
-                    <li><strong>Düzeltme Hakkı:</strong> Yanlış veya eksik verilerin düzeltilmesini isteme</li>
-                    <li><strong>Silme Hakkı:</strong> Kişisel verilerin silinmesini isteme</li>
-                    <li><strong>İtiraz Hakkı:</strong> Veri işlenmesine itiraz etme</li>
-                    <li><strong>Taşınabilirlik:</strong> Verilerinizi PDF veya Excel formatında dışa aktarma</li>
+                    <li>Verilerinizin işlenip işlenmediğini öğrenme ve bilgi isteme</li>
+                    <li>Yurt içinde veya yurt dışında kimlere aktarıldığını öğrenme</li>
+                    <li>Yanlış veya eksik verilerin düzeltilmesini isteme</li>
+                    <li>Verilerinizin silinmesini isteme</li>
+                    <li>İşlemeye itiraz etme</li>
                 </ul>
+                <h3>Uygulamadan yapabilecekleriniz</h3>
+                <ul>
+                    <li><strong>Hesabınızı silme:</strong> Profil &gt; Hesabı Sil. Hesabınız, bulut kopyanız ve telefondaki
+                        kayıtlarınız ile fotoğraflarınız silinir. <a href="delete-account.html">Ayrıntılar</a></li>
+                    <li><strong>Kopya alma:</strong> Yedek dosyası, PDF veya Excel oluşturma</li>
+                </ul>
+                <p>
+                    Uygulamada sildiğiniz bir ürün listeden kalkar ve fotoğrafı silinir. Adı, fiyatı ve geçmiş
+                    hareketleri raporlarınızın doğru kalması için saklanır; hesabınızı sildiğinizde bunlar da silinir.
+                </p>
+                <p>Diğer talepleriniz için aşağıdaki e-posta adresine yazabilirsiniz.</p>
             </section>
 
             <!-- Section 8: Children -->
             <section class="section" id="children">
                 <h2><span class="section-number">8</span> Çocukların Gizliliği</h2>
                 <p>
-                    Uygulamamız 18 yaşın altındaki çocuklar için tasarlanmamıştır. 18 yaşın altındaki 
-                    çocuklardan bilerek kişisel veri toplamıyoruz. Eğer bir çocuğun bize kişisel veri 
-                    sağladığını fark edersek, bu verileri derhal sileriz.
+                    Uygulama 18 yaş ve üzeri kullanıcılar içindir. 18 yaşın altındaki kişilerden bilerek
+                    kişisel veri toplamayız. Böyle bir hesap olduğunu öğrenirsek hesabı ve verilerini sileriz.
                 </p>
             </section>
 
@@ -610,12 +654,8 @@
             <section class="section" id="changes">
                 <h2><span class="section-number">9</span> Politika Değişiklikleri</h2>
                 <p>
-                    Bu Gizlilik Politikasını zaman zaman güncelleyebiliriz. Önemli değişiklikler yapıldığında, 
-                    uygulama içinde bildirim gönderilecek veya bu sayfada "Son Güncelleme" tarihi güncellenecektir.
-                </p>
-                <p>
-                    Değişikliklerden sonra Uygulamayı kullanmaya devam etmeniz, güncellenmiş Politikayı 
-                    kabul ettiğiniz anlamına gelir.
+                    Bu politika değiştiğinde yeni metin bu sayfada yayımlanır ve sayfanın başındaki
+                    "Son Güncelleme" tarihi yenilenir.
                 </p>
             </section>
 
@@ -647,12 +687,6 @@
     </footer>
 
     <script>
-        // Set current date
-        document.getElementById('date').textContent = new Date().toLocaleDateString('tr-TR', { 
-            year: 'numeric', 
-            month: 'long', 
-            day: 'numeric' 
-        });
         // Set current year
         document.getElementById('year').textContent = new Date().getFullYear();
     </script>

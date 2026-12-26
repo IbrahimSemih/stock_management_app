@@ -10,6 +10,7 @@ import '../utils/app_theme.dart';
 import '../utils/constants.dart';
 import '../utils/formatters.dart';
 import '../utils/stock_stats.dart';
+import 'movement_sheet.dart';
 import 'ui.dart';
 
 /// "Elektronik · Nova · NV-210"
@@ -49,8 +50,8 @@ class ProductRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final level = stockLevel(
-      product.stock,
+    final level = levelOf(
+      product,
       context.watch<SettingsProvider>().lowStockThreshold,
     );
     return InkWell(
@@ -115,7 +116,10 @@ class RestockRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final threshold = context.watch<SettingsProvider>().lowStockThreshold;
+    final threshold = thresholdOf(
+      product,
+      context.watch<SettingsProvider>().lowStockThreshold,
+    );
     final out = product.stock <= 0;
     return InkWell(
       onTap: () => openProduct(context, product.id),
@@ -163,11 +167,22 @@ class RestockRow extends StatelessWidget {
   }
 }
 
-/// Eski sürümlerin İngilizce sabit notunu çevirir.
+/// Hareketin nedeni ve kullanıcının notu; ikisi de yoksa null.
 String? movementNote(BuildContext context, StockHistory h) {
-  final note = h.note?.trim();
-  if (note == null || note.isEmpty) return null;
-  return note == 'Initial stock' ? context.tr('initial_stock') : note;
+  final note = h.note?.trim() ?? '';
+  final parts = [
+    if (h.reason != null) context.tr(h.reason!.labelKey),
+    if (note.isNotEmpty) note,
+  ];
+  return parts.isEmpty ? null : parts.join(' – ');
+}
+
+/// Hareketin ürün adı; silinmiş ürün belirtilir.
+String movementProductName(BuildContext context, Product? product) {
+  if (product == null) return context.tr('deleted_product');
+  return product.isDeleted
+      ? '${product.name} (${context.tr('deleted_mark')})'
+      : product.name;
 }
 
 class MovementRow extends StatelessWidget {
@@ -201,9 +216,12 @@ class MovementRow extends StatelessWidget {
         : context.dateTime(movement.date);
 
     return InkWell(
-      onTap: showProduct && product != null
-          ? () => openProduct(context, product!.id)
-          : null,
+      onTap: () => showMovement(
+        context,
+        movement,
+        product: product,
+        linkProduct: showProduct,
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: Gap.l, vertical: 10),
         child: Row(
@@ -221,7 +239,7 @@ class MovementRow extends StatelessWidget {
                 children: [
                   Text(
                     showProduct
-                        ? product?.name ?? context.tr('deleted_product')
+                        ? movementProductName(context, product)
                         : note ?? kind,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

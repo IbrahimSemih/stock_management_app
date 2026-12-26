@@ -5,9 +5,13 @@ import '../../providers/inventory/category_provider.dart';
 import '../../providers/inventory/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/stock/stock_history_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../services/export_service.dart';
+import '../../services/crash_reports.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/constants.dart';
 import '../../utils/formatters.dart';
+import '../../utils/movement_reason.dart';
 import '../../utils/stock_stats.dart';
 import '../../widgets/data_rows.dart';
 import '../../widgets/motion.dart';
@@ -59,16 +63,23 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   Future<void> _export({required bool pdf}) async {
+    final uid = context.read<AuthProvider>().user?.uid;
+    if (uid == null) return;
+    final l10n = context.l10n;
+    final settings = context.read<SettingsProvider>();
     setState(() => _exporting = true);
     try {
       final path = pdf
           ? await ExportService.exportToPDF(
-              currencySymbol: context.read<SettingsProvider>().currencySymbol,
+              uid,
+              l10n,
+              currency: settings.currency,
+              currencySymbol: settings.currencySymbol,
             )
-          : await ExportService.exportToExcel();
+          : await ExportService.exportToExcel(uid, l10n);
       await ExportService.shareFile(path);
     } catch (e, st) {
-      debugPrint('Export error: $e\n$st');
+      CrashReports.record(e, st);
       if (mounted) {
         showMessage(
           context,
@@ -100,9 +111,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
     for (final h in moves) {
       volume[h.productId] = (volume[h.productId] ?? 0) + h.amount;
     }
-    final top = volume.entries
-        .where((e) => products.findById(e.key) != null)
-        .toList()
+    final top = volume.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    // Yön ve nedene göre adetler.
+    final reasons = <(String, MovementReason?), int>{};
+    for (final h in moves) {
+      reasons.update(
+        (h.type, h.reason),
+        (n) => n + h.amount,
+        ifAbsent: () => h.amount,
+      );
+    }
+    final byReason = reasons.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
     final byCategory = <String, double>{};
@@ -208,12 +229,36 @@ class _ReportsScreenState extends State<ReportsScreen> {
             Panel.rows([
               for (final e in top.take(5))
                 _ShareRow(
-                  label: products.findById(e.key)!.name,
+                  label: movementProductName(
+                    context,
+                    products.findAny(e.key),
+                  ),
                   value: '${context.number(e.value)} ${context.tr('piece')}',
                   share: e.value / top.first.value,
-                  onTap: () => openProduct(context, e.key),
+                  onTap: products.findById(e.key) == null
+                      ? null
+                      : () => openProduct(context, e.key),
                 ),
             ]),
+          if (byReason.isNotEmpty) ...[
+            SectionTitle(context.tr('movement_reasons')),
+            Panel.rows([
+              for (final MapEntry(key: (type, reason), value: amount)
+                  in byReason)
+                _ShareRow(
+                  label: [
+                    context.tr(
+                      type == AppConstants.stockTypeIn
+                          ? 'in_movement'
+                          : 'out_movement',
+                    ),
+                    context.tr(reason?.labelKey ?? 'reason_none'),
+                  ].join(' · '),
+                  value: '${context.number(amount)} ${context.tr('piece')}',
+                  share: amount / byReason.first.value,
+                ),
+            ]),
+          ],
           if (values.isNotEmpty) ...[
             SectionTitle(context.tr('value_by_category')),
             Panel.rows([

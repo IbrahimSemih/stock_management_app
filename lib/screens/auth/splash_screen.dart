@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../providers/auth_provider.dart';
+import '../../services/crash_reports.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
 import '../../utils/session.dart';
@@ -21,19 +24,32 @@ class _SplashScreenState extends State<SplashScreen> {
 
   Future<void> _start() async {
     var route = AppConstants.routeLogin;
+    var sessionEnded = false;
+    var loadFailed = false;
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!mounted) return;
       if (!(prefs.getBool(AppConstants.keyOnboardingCompleted) ?? false)) {
         route = AppConstants.routeOnboarding;
-      } else if (prefs.getBool(AppConstants.keyIsLoggedIn) ?? false) {
-        await loadAllData(context);
-        route = AppConstants.routeDashboard;
+      } else {
+        final auth = context.read<AuthProvider>();
+        if (auth.user == null) {
+          sessionEnded = await auth.endedWhileClosed();
+        } else {
+          await loadAllData(context);
+          route = AppConstants.routeDashboard;
+        }
       }
     } catch (e, st) {
-      debugPrint('Splash error: $e\n$st');
+      CrashReports.record(e, st);
+      loadFailed = true;
     }
-    if (mounted) Navigator.pushReplacementNamed(context, route);
+    if (!mounted) return;
+    Navigator.pushReplacementNamed(
+      context,
+      route,
+      arguments: {'sessionEnded': sessionEnded, 'loadFailed': loadFailed},
+    );
   }
 
   @override

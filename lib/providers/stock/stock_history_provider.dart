@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import '../../models/stock_history.dart';
-import '../../services/db_helper.dart';
+import '../../services/inventory_repository.dart';
 
 class StockHistoryProvider with ChangeNotifier {
-  final DBHelper _db = DBHelper.instance;
+  StockHistoryProvider([InventoryRepository? repository])
+      : _repository = repository ?? InventoryRepository();
+
+  final InventoryRepository _repository;
   List<StockHistory> _history = [];
   bool _isLoading = false;
 
+  /// Bütün hareketler, en yenisi önce.
   List<StockHistory> get history => _history;
   bool get isLoading => _isLoading;
 
@@ -17,96 +20,39 @@ class StockHistoryProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  String? get _currentUserId => FirebaseAuth.instance.currentUser?.uid;
-
-  Future<void> loadHistory({int? productId}) async {
+  Future<void> loadHistory() async {
     _isLoading = true;
     notifyListeners();
-
     try {
-      final userId = _currentUserId;
-      String? whereClause;
-      List<dynamic>? whereArgs;
-
-      if (productId != null && userId != null) {
-        whereClause = 'product_id = ? AND user_id = ?';
-        whereArgs = [productId, userId];
-      } else if (productId != null) {
-        whereClause = '1 = 0'; // Kullanıcı yoksa hiçbir şey gösterme
-        whereArgs = null;
-      } else if (userId != null) {
-        whereClause = 'user_id = ?';
-        whereArgs = [userId];
-      } else {
-        whereClause = '1 = 0'; // Kullanıcı yoksa hiçbir şey gösterme
-        whereArgs = null;
-      }
-
-      final rows = await _db.query(
-        'stock_history',
-        where: whereClause,
-        whereArgs: whereArgs,
-        orderBy: 'date DESC',
-      );
-      _history = rows.map((r) => StockHistory.fromMap(r)).toList();
-    } catch (e) {
-      debugPrint('Error loading stock history: $e');
-      _history = [];
+      _history = await _repository.movements();
+    } finally {
+      _isLoading = false;
+      notifyListeners();
     }
+  }
 
-    _isLoading = false;
+  /// Geri alınan hareketi listeden çıkarır.
+  void remove(int id) {
+    _history = _history.where((h) => h.id != id).toList();
     notifyListeners();
   }
 
-  Future<List<StockHistory>> getHistoryByProduct(int productId) async {
-    final userId = _currentUserId;
-    final rows = await _db.query(
-      'stock_history',
-      where: userId != null
-          ? 'product_id = ? AND user_id = ?'
-          : '1 = 0', // Kullanıcı yoksa hiçbir şey gösterme
-      whereArgs: userId != null ? [productId, userId] : null,
-      orderBy: 'date DESC',
-    );
-    return rows.map((r) => StockHistory.fromMap(r)).toList();
-  }
-
-  Future<Map<String, dynamic>> getStatistics() async {
-    final userId = _currentUserId;
-    final allHistory = await _db.query(
-      'stock_history',
-      where: userId != null
-          ? 'user_id = ?'
-          : '1 = 0', // Kullanıcı yoksa hiçbir şey gösterme
-      whereArgs: userId != null ? [userId] : null,
-    );
-    final historyList = allHistory.map((r) => StockHistory.fromMap(r)).toList();
-
-    int totalIn = 0;
-    int totalOut = 0;
-    final Map<int, int> productInCount = {};
-    final Map<int, int> productOutCount = {};
-
-    for (var h in historyList) {
-      if (h.type == 'IN') {
-        totalIn += h.amount;
-        productInCount[h.productId] =
-            (productInCount[h.productId] ?? 0) + h.amount;
-      } else {
-        totalOut += h.amount;
-        productOutCount[h.productId] =
-            (productOutCount[h.productId] ?? 0) + h.amount;
-      }
+  /// Yalnızca son okumadan sonra eklenen hareketleri okur.
+  Future<void> loadNew() async {
+    final last = _history.fold(0, (m, h) => h.id! > m ? h.id! : m);
+    final added = [
+      // Aynı anda çalışan başka bir okuma eklemiş olabilir.
+      for (final h in await _repository.movements(after: last))
+        if (!_history.any((o) => o.id == h.id)) h,
+    ];
+    if (added.isEmpty) return;
+    final merged = [..._history];
+    for (final h in added.reversed) {
+      // Geçmiş tarihli hareket kendi gününe girer.
+      final at = merged.indexWhere((o) => o.date.compareTo(h.date) <= 0);
+      merged.insert(at < 0 ? merged.length : at, h);
     }
-
-    return {
-      'totalIn': totalIn,
-      'totalOut': totalOut,
-      'netChange': totalIn - totalOut,
-      'productInCount': productInCount,
-      'productOutCount': productOutCount,
-      'totalTransactions': historyList.length,
-    };
+    _history = merged;
+    notifyListeners();
   }
 }
-

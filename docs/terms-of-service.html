@@ -6,7 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="SmartStock Kullanım Koşulları - Hizmet şartları ve kullanıcı sözleşmesi">
     <title>SmartStock - Kullanım Koşulları</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         :root {
             --primary-color: #2563EB;
@@ -108,6 +107,7 @@
         }
 
         .header .subtitle {
+            color: white;
             font-size: 1.125rem;
             opacity: 0.9;
             font-weight: 500;
@@ -478,7 +478,7 @@
             </div>
             <h1>Kullanım Koşulları</h1>
             <p class="subtitle">SmartStock - Profesyonel Stok Yönetimi</p>
-            <div class="last-updated">Son Güncelleme: <span id="date"></span></div>
+            <div class="last-updated">Son Güncelleme: 26 Aralık 2026</div>
         </div>
     </header>
 
@@ -615,7 +615,7 @@
                     <li>Uygulamayı kullanmak için <strong>hesap oluşturmanız zorunludur</strong></li>
                     <li>Geçerli bir e-posta adresi ile kayıt olmanız gerekmektedir</li>
                     <li>Hesap bilgilerinizin güvenliğinden siz sorumlusunuz</li>
-                    <li>18 yaşın altındaysanız ebeveyn izni gereklidir</li>
+                    <li>Uygulama 18 yaş ve üzeri kullanıcılar içindir</li>
                 </ul>
 
                 <h3>3.2 Bulut Yedekleme</h3>
@@ -670,7 +670,9 @@
                 <h3>5.2 Yedekleme Sorumluluğu</h3>
                 <ul>
                     <li>Verilerinizi düzenli olarak yedeklemenizi <strong>şiddetle öneririz</strong></li>
-                    <li>PDF ve Excel formatlarında dışa aktarma özelliğini kullanın</li>
+                    <li>Ayarlar'daki yedek dosyasını veya bulut kopyasını kullanın; PDF ve Excel dosyaları geri yüklenemez</li>
+                    <li>Bulut kopyası fotoğrafları içermez, yedek dosyası içerir</li>
+                    <li>Hesaptan çıkmak o hesabın telefondaki kayıtlarını siler</li>
                     <li>Cihaz değişikliği veya uygulama kaldırma öncesi mutlaka yedek alın</li>
                     <li>Veri kaybından <strong>sorumlu değiliz</strong></li>
                 </ul>
@@ -696,7 +698,7 @@
             <section class="section" id="third-party">
                 <h2><span class="section-number">7</span> Üçüncü Taraf Hizmetleri</h2>
                 <p>
-                    Uygulama, isteğe bağlı olarak Firebase bulut servisleri ile entegre çalışabilir.
+                    Uygulama, hesap işlemleri ve isteğe bağlı bulut kopyası için Google Firebase kullanır.
                     Bu hizmetlerin kullanımı ilgili kullanım koşullarına tabidir:
                 </p>
                 <ul>
@@ -706,8 +708,8 @@
                             Gizlilik Politikası</a></li>
                 </ul>
                 <div class="highlight-box info">
-                    <p><strong>Not:</strong> Bulut yedekleme kullanmazsanız, verileriniz üçüncü taraf servislere
-                        gönderilmez.</p>
+                    <p><strong>Not:</strong> Bulut kopyasını kullanmazsanız ürün ve stok kayıtlarınız Firebase'e
+                        gönderilmez; hesap bilgileriniz ise her durumda Firebase'de tutulur.</p>
                 </div>
             </section>
 
@@ -816,12 +818,6 @@
     </footer>
 
     <script>
-        // Set current date
-        document.getElementById('date').textContent = new Date().toLocaleDateString('tr-TR', {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric'
-        });
         // Set current year
         document.getElementById('year').textContent = new Date().getFullYear();
     </script>

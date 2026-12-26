@@ -1,118 +1,160 @@
 import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:excel/excel.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:intl/intl.dart';
-import '../services/db_helper.dart';
+import '../l10n/app_localizations.dart';
+import '../models/product.dart';
 import '../utils/constants.dart';
+import '../utils/stock_stats.dart';
+import 'db_helper.dart';
 
+/// Ürün listesini uygulamanın dilinde Excel ve PDF olarak dışa aktarır.
+/// İnternet gerektirmez; yazı tipi uygulamayla birlikte gelir.
 class ExportService {
-  static final DBHelper _db = DBHelper.instance;
+  static const _folder = 'ss_export';
 
-  // Excel Export
-  static Future<String> exportToExcel() async {
-    final excel = Excel.createExcel();
-    excel.rename(excel.getDefaultSheet()!, 'Ürünler');
-    final sheet = excel['Ürünler'];
-
-    // Headers
-    sheet.appendRow([
-      TextCellValue('ID'),
-      TextCellValue('Ürün Adı'),
-      TextCellValue('Barkod'),
-      TextCellValue('Kategori'),
-      TextCellValue('Stok'),
-      TextCellValue('Alış Fiyatı'),
-      TextCellValue('Satış Fiyatı'),
-      TextCellValue('Açıklama'),
-      TextCellValue('Oluşturulma Tarihi'),
-    ]);
-
-    // Get products
-    final productRows = await _db.query('products', orderBy: 'name');
-    final categoryRows = await _db.query('categories');
-
-    final categories = <int, String>{};
-    for (var row in categoryRows) {
-      categories[row['id'] as int] = row['name'] as String;
-    }
-
-    // Add products
-    for (var row in productRows) {
-      final categoryId = row['category_id'] as int?;
-      final categoryName = categoryId != null
-          ? categories[categoryId] ?? 'N/A'
-          : 'N/A';
-
-      sheet.appendRow([
-        IntCellValue(row['id'] as int),
-        TextCellValue(row['name'] as String),
-        TextCellValue(row['barcode'] as String? ?? ''),
-        TextCellValue(categoryName),
-        IntCellValue(row['stock'] as int),
-        DoubleCellValue((row['purchase_price'] as num).toDouble()),
-        DoubleCellValue((row['sale_price'] as num).toDouble()),
-        TextCellValue(row['description'] as String? ?? ''),
-        TextCellValue(row['created_at'] as String),
-      ]);
-    }
-
-    // Save file
-    final directory = await getApplicationDocumentsDirectory();
-    final fileName =
-        'smartstock_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.xlsx';
-    final filePath = '${directory.path}/$fileName';
-    final file = File(filePath);
-    await file.writeAsBytes(excel.encode()!);
-
-    return filePath;
+  static Future<List<Product>> _products(String uid) async {
+    final rows = await DBHelper.instance.query(
+      'products',
+      where: 'user_id = ? AND deleted_at IS NULL',
+      whereArgs: [uid],
+    );
+    return sortedByName(rows.map(Product.fromMap), (p) => p.name);
   }
 
-  // PDF Export
-  static Future<String> exportToPDF({String currencySymbol = '₺'}) async {
-    // Türkçe karakter desteği için Google Fonts yükle
-    final regularFont = await PdfGoogleFonts.notoSansRegular();
-    final boldFont = await PdfGoogleFonts.notoSansBold();
-    
-    final pdf = pw.Document();
+  static Future<Map<int, String>> _categories(String uid) =>
+      _names('categories', uid);
 
-    // Get products
-    final productRows = await _db.query('products', orderBy: 'name');
-    final categoryRows = await _db.query('categories');
-
-    final categories = <int, String>{};
-    for (var row in categoryRows) {
-      categories[row['id'] as int] = row['name'] as String;
-    }
-
-    final products = productRows.map((row) {
-      final categoryId = row['category_id'] as int?;
-      final categoryName = categoryId != null
-          ? categories[categoryId] ?? 'N/A'
-          : 'N/A';
-
-      return {
-        'id': row['id'],
-        'name': row['name'] as String,
-        'barcode': row['barcode'] as String? ?? '',
-        'category': categoryName,
-        'stock': row['stock'] as int,
-        'purchasePrice': (row['purchase_price'] as num).toDouble(),
-        'salePrice': (row['sale_price'] as num).toDouble(),
+  /// Kategori ya da marka numarası → adı.
+  static Future<Map<int, String>> _names(String table, String uid) async => {
+        for (final row in await DBHelper.instance.query(
+          table,
+          where: 'user_id = ?',
+          whereArgs: [uid],
+        ))
+          row['id'] as int: row['name'] as String,
       };
-    }).toList();
 
+  /// Raporu geçici klasöre yazar; önceki raporlar telefonda birikmez.
+  static Future<String> _write(List<int> bytes, String extension) async {
+    final temp = await getTemporaryDirectory();
+    final dir = Directory(p.join(temp.path, _folder));
+    if (await dir.exists()) await dir.delete(recursive: true);
+    await dir.create();
+    final stamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
+    final file = File(p.join(dir.path, 'smartstock_$stamp.$extension'));
+    await file.writeAsBytes(bytes);
+    return file.path;
+  }
+
+  /// Ürün dosyasının sütunları (çeviri anahtarları). Dışa aktarılan dosya
+  /// aynı başlıklarla yeniden içe aktarılabilir.
+  static const importColumns = [
+    'product_name',
+    'barcode',
+    'category',
+    'brand',
+    'model',
+    'stock',
+    'low_stock_threshold',
+    'purchase_price',
+    'sale_price',
+    'description',
+  ];
+
+  /// Doldurulup içe aktarılacak örnek dosya.
+  static Future<String> importTemplate(AppLocalizations l10n) async {
+    final excel = Excel.createExcel();
+    final name = l10n.tr('products');
+    excel.rename(excel.getDefaultSheet()!, name);
+    excel[name]
+      ..appendRow([for (final key in importColumns) TextCellValue(l10n.tr(key))])
+      ..appendRow([
+        TextCellValue(l10n.tr('import_sample_name')),
+        TextCellValue('8690000000001'),
+        TextCellValue(l10n.tr('import_sample_category')),
+        TextCellValue(''),
+        TextCellValue(''),
+        IntCellValue(24),
+        IntCellValue(5),
+        DoubleCellValue(12.5),
+        DoubleCellValue(20),
+        TextCellValue(''),
+      ]);
+    return _write(excel.encode()!, 'xlsx');
+  }
+
+  static Future<String> exportToExcel(String uid, AppLocalizations l10n) async {
+    final products = await _products(uid);
+    final categories = await _categories(uid);
+    final brands = await _names('brands', uid);
+    final excel = Excel.createExcel();
+    final name = l10n.tr('products');
+    excel.rename(excel.getDefaultSheet()!, name);
+    final sheet = excel[name];
+
+    sheet.appendRow([
+      for (final key in const [...importColumns, 'created_at'])
+        TextCellValue(l10n.tr(key)),
+    ]);
+    for (final product in products) {
+      final created = DateTime.tryParse(product.createdAt);
+      sheet.appendRow([
+        TextCellValue(product.name),
+        TextCellValue(product.barcode ?? ''),
+        TextCellValue(
+          categories[product.categoryId] ?? l10n.tr('uncategorized'),
+        ),
+        TextCellValue(brands[product.brandId] ?? ''),
+        TextCellValue(product.model ?? ''),
+        IntCellValue(product.stock),
+        product.minStock == null ? null : IntCellValue(product.minStock!),
+        DoubleCellValue(product.purchasePrice),
+        DoubleCellValue(product.salePrice),
+        TextCellValue(product.description ?? ''),
+        created == null
+            ? TextCellValue(product.createdAt)
+            : DateCellValue.fromDateTime(created),
+      ]);
+    }
+    return _write(excel.encode()!, 'xlsx');
+  }
+
+  /// Fiyatın başına yazılacak simge. PDF yazı tipinde Arapça harf olmadığından
+  /// Riyal ve Dirhem'de simge yerine para biriminin kodu yazılır.
+  static String pdfCurrency(String code, String symbol) =>
+      RegExp('[\u0600-\u06FF]').hasMatch(symbol) ? '$code ' : symbol;
+
+  static Future<String> exportToPDF(
+    String uid,
+    AppLocalizations l10n, {
+    required String currency,
+    required String currencySymbol,
+  }) async {
+    Future<pw.Font> font(String name) async =>
+        pw.Font.ttf(await rootBundle.load('assets/fonts/$name.ttf'));
+    final regularFont = await font('Roboto-Regular');
+    final boldFont = await font('Roboto-Bold');
+
+    final products = await _products(uid);
+    final categories = await _categories(uid);
+    final lang = l10n.locale.languageCode;
+    final whole = NumberFormat.decimalPattern(lang);
     final money = NumberFormat.decimalPatternDigits(
-      locale: 'tr',
+      locale: lang,
       decimalDigits: 2,
     );
-    String price(double value) => '$currencySymbol${money.format(value)}';
-    double valueOf(Map<String, Object?> p) =>
-        (p['stock'] as int) * (p['purchasePrice'] as double);
+    final unit = pdfCurrency(currency, currencySymbol);
+    String price(double value) => '$unit${money.format(value)}';
+    double valueOf(Product product) => product.stock * product.purchasePrice;
+
+    final title = l10n.tr('stock_report');
+    final pdf = pw.Document(title: title, creator: AppConstants.appName);
 
     const brand = PdfColor.fromInt(0xFF0A5D5A);
     const line = PdfColor.fromInt(0xFFDDE4E2);
@@ -150,12 +192,12 @@ class ExportService {
             crossAxisAlignment: pw.CrossAxisAlignment.end,
             children: [
               pw.Text(
-                'Stok Raporu',
+                title,
                 style: pw.TextStyle(font: boldFont, fontSize: 20),
               ),
               pw.Text(
                 '${AppConstants.appName} · '
-                '${DateFormat('dd.MM.yyyy').format(DateTime.now())}',
+                '${DateFormat('d MMMM yyyy', lang).format(DateTime.now())}',
                 style: const pw.TextStyle(fontSize: 10, color: muted),
               ),
             ],
@@ -163,29 +205,39 @@ class ExportService {
           pw.SizedBox(height: 16),
           pw.Row(
             children: [
-              figure('Ürün', '${products.length}'),
+              figure(l10n.tr('product'), whole.format(products.length)),
               figure(
-                'Toplam adet',
-                '${products.fold<int>(0, (s, p) => s + (p['stock'] as int))}',
+                l10n.tr('total_units'),
+                whole.format(products.fold<int>(0, (s, e) => s + e.stock)),
               ),
               figure(
-                'Stok değeri (alış fiyatıyla)',
-                price(products.fold<double>(0, (s, p) => s + valueOf(p))),
+                l10n.tr('stock_value_cost'),
+                price(products.fold<double>(0, (s, e) => s + valueOf(e))),
               ),
             ],
           ),
           pw.SizedBox(height: 20),
           pw.TableHelper.fromTextArray(
-            headers: ['Ürün', 'Kategori', 'Stok', 'Alış', 'Satış', 'Değer'],
+            headers: [
+              for (final key in const [
+                'product',
+                'category',
+                'stock',
+                'purchase_short',
+                'sale_short',
+                'value_short',
+              ])
+                l10n.tr(key),
+            ],
             data: [
-              for (final p in products)
+              for (final e in products)
                 [
-                  p['name'],
-                  p['category'],
-                  '${p['stock']}',
-                  price(p['purchasePrice'] as double),
-                  price(p['salePrice'] as double),
-                  price(valueOf(p)),
+                  e.name,
+                  categories[e.categoryId] ?? l10n.tr('uncategorized'),
+                  whole.format(e.stock),
+                  price(e.purchasePrice),
+                  price(e.salePrice),
+                  price(valueOf(e)),
                 ],
             ],
             border: const pw.TableBorder(
@@ -218,97 +270,10 @@ class ExportService {
       ),
     );
 
-    // Save file
-    final directory = await getApplicationDocumentsDirectory();
-    final fileName =
-        'smartstock_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.pdf';
-    final filePath = '${directory.path}/$fileName';
-    final file = File(filePath);
-    await file.writeAsBytes(await pdf.save());
-
-    return filePath;
+    return _write(await pdf.save(), 'pdf');
   }
 
-  // Share file
   static Future<void> shareFile(String filePath) async {
-    await Share.shareXFiles([XFile(filePath)]);
-  }
-
-  // Database Backup
-  static Future<String> backupDatabase() async {
-    final directory = await getApplicationDocumentsDirectory();
-    final dbPath = '${directory.path}/${AppConstants.dbName}';
-    final sourceFile = File(dbPath);
-
-    if (!await sourceFile.exists()) {
-      throw Exception('Veritabanı dosyası bulunamadı');
-    }
-
-    final backupFileName =
-        'smartstock_backup_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.db';
-    final backupPath = '${directory.path}/$backupFileName';
-
-    await sourceFile.copy(backupPath);
-
-    return backupPath;
-  }
-
-  /// Dosya SQLite imzasını taşıyor mu? Mevcut veriler silinmeden önce bakılır.
-  static bool isDatabase(Uint8List? bytes) {
-    const signature = 'SQLite format 3';
-    return bytes != null &&
-        bytes.length > signature.length &&
-        String.fromCharCodes(bytes, 0, signature.length) == signature;
-  }
-
-  // Database Restore (bytes ile - FilePicker withData:true için)
-  static Future<void> restoreDatabaseFromBytes(Uint8List backupBytes) async {
-    if (!isDatabase(backupBytes)) {
-      throw const FormatException('Geçerli bir yedek dosyası değil');
-    }
-    
-    debugPrint('Yedek dosyası boyutu: ${backupBytes.length} bytes');
-    
-    final directory = await getApplicationDocumentsDirectory();
-    final dbPath = '${directory.path}/${AppConstants.dbName}';
-    final targetFile = File(dbPath);
-
-    // Veritabanı bağlantısını kapat
-    try {
-      await _db.closeDatabase();
-      // Bağlantının tamamen kapanması için bekle
-      await Future.delayed(const Duration(milliseconds: 300));
-    } catch (e) {
-      debugPrint('Veritabanı kapatma hatası (devam ediliyor): $e');
-    }
-
-    // Mevcut veritabanı dosyasını sil (varsa)
-    if (await targetFile.exists()) {
-      try {
-        await targetFile.delete();
-        await Future.delayed(const Duration(milliseconds: 100));
-      } catch (e) {
-        debugPrint('Mevcut veritabanı silme hatası: $e');
-        // Dosya kullanımda olabilir, tekrar dene
-        await Future.delayed(const Duration(milliseconds: 500));
-        if (await targetFile.exists()) {
-          try {
-            await targetFile.delete();
-          } catch (e2) {
-            debugPrint('İkinci silme denemesi hatası: $e2');
-            throw Exception('Mevcut veritabanı silinemedi. Uygulamayı yeniden başlatıp tekrar deneyin.');
-          }
-        }
-      }
-    }
-
-    // Yedek dosyasını yaz
-    try {
-      await targetFile.writeAsBytes(backupBytes);
-      debugPrint('Veritabanı geri yüklendi: $dbPath');
-    } catch (e) {
-      debugPrint('Veritabanı yazma hatası: $e');
-      throw Exception('Veritabanı yazılamadı: $e');
-    }
+    await SharePlus.instance.share(ShareParams(files: [XFile(filePath)]));
   }
 }

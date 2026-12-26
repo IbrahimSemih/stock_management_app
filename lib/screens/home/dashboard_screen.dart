@@ -130,7 +130,7 @@ class DashboardScreen extends StatelessWidget {
                         for (final h in history.take(5))
                           MovementRow(
                             h,
-                            product: products.findById(h.productId),
+                            product: products.findAny(h.productId),
                           ),
                       ],
                       indent: 52,

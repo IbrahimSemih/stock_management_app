@@ -10,8 +10,33 @@ import '../../widgets/password_field.dart';
 import '../../widgets/ui.dart';
 import '../../widgets/press_button.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  /// Kullanıcı e-postadaki bağlantıya dokunup uygulamaya dönünce durum yenilenir.
+  late final _lifecycle = AppLifecycleListener(onResume: _refresh);
+
+  void _refresh() => context.read<AuthProvider>().refreshVerification();
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _refresh();
+    });
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   Future<void> _verify(BuildContext context) async {
     final auth = context.read<AuthProvider>();
@@ -22,6 +47,26 @@ class ProfileScreen extends StatelessWidget {
       context.tr(
         ok ? 'email_verification_sent' : auth.errorMessage ?? 'error_generic',
       ),
+      error: !ok,
+    );
+  }
+
+  Future<void> _rename(String current) async {
+    final name = await promptText(
+      context,
+      title: context.tr('change_name'),
+      label: context.tr('full_name'),
+      action: context.tr('save'),
+      initial: current,
+      keyboardType: TextInputType.name,
+      maxLength: 60,
+    );
+    if (name == null || name == current || !mounted) return;
+    final ok = await context.read<AuthProvider>().updateName(name);
+    if (!mounted) return;
+    showMessage(
+      context,
+      context.tr(ok ? 'name_changed' : 'name_change_failed'),
       error: !ok,
     );
   }
@@ -47,6 +92,12 @@ class ProfileScreen extends StatelessWidget {
           if (user != null) ...[
             SectionTitle(context.tr('account_info')),
             Panel.rows([
+              ActionRow(
+                icon: Icons.person_outline,
+                title: context.tr('full_name'),
+                value: user.displayName,
+                onTap: () => _rename(user.displayName ?? ''),
+              ),
               ActionRow(
                 icon: Icons.mail_outline,
                 title: context.tr('email'),

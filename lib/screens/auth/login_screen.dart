@@ -4,6 +4,10 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/inventory/category_provider.dart';
+import '../../providers/inventory/product_provider.dart';
+import '../../providers/sync_provider.dart';
+import '../../services/crash_reports.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
 import '../../utils/session.dart';
@@ -14,7 +18,16 @@ import '../../widgets/press_button.dart';
 import 'splash_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  /// Oturum kendiliğinden kapandı; kayıtların durduğu bildirilir.
+  final bool sessionEnded;
+
+  /// Oturum açık ama kayıtlar okunamadı.
+  final bool loadFailed;
+  const LoginScreen({
+    super.key,
+    this.sessionEnded = false,
+    this.loadFailed = false,
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -34,7 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _busy = false;
   bool _accepted = false;
   bool _termsMissing = false;
-  String? _errorKey;
+  late String? _errorKey = widget.loadFailed ? 'data_load_failed' : null;
 
   @override
   void dispose() {
@@ -82,9 +95,53 @@ class _LoginScreenState extends State<LoginScreen> {
         _errorKey = auth.errorMessage ?? 'error_generic';
       });
     }
-    await loadAllData(context);
+    try {
+      await loadAllData(context);
+    } catch (e, st) {
+      CrashReports.record(e, st);
+      if (!mounted) return;
+      // Hesap hazır; aynı bilgilerle giriş yüklemeyi yeniden dener.
+      return setState(() {
+        _busy = false;
+        _isLogin = true;
+        _errorKey = 'data_load_failed';
+      });
+    }
+    if (_isLogin) await _offerCloudCopy();
     if (mounted) {
       Navigator.pushReplacementNamed(context, AppConstants.routeDashboard);
+    }
+  }
+
+  /// Cihaz boşsa ve hesabın bulutta kopyası varsa indirmeyi önerir.
+  Future<void> _offerCloudCopy() async {
+    if (!mounted ||
+        context.read<ProductProvider>().products.isNotEmpty ||
+        context.read<CategoryProvider>().categories.isNotEmpty) {
+      return;
+    }
+    final sync = context.read<SyncProvider>();
+    try {
+      final copy = await sync.peek().timeout(const Duration(seconds: 6));
+      if (copy == null || copy.products == 0 || !mounted) return;
+      final ok = await confirm(
+        context,
+        title: context.tr('cloud_copy_found'),
+        message: context
+            .tr('cloud_copy_found_desc')
+            .replaceAll('{count}', '${copy.products}'),
+        action: context.tr('restore'),
+        destructive: false,
+      );
+      if (!ok) return;
+      await sync.restore();
+      if (mounted) await loadAllData(context);
+    } catch (e) {
+      // Girişi engellemez; Ayarlar'dan yeniden denenebilir.
+      debugPrint('Cloud copy error: $e');
+      if (mounted) {
+        showMessage(context, context.tr('cloud_restore_failed'), error: true);
+      }
     }
   }
 
@@ -152,6 +209,22 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                         const SizedBox(height: Gap.xl),
+                        if (widget.sessionEnded) ...[
+                          Container(
+                            padding: const EdgeInsets.all(Gap.m),
+                            decoration: BoxDecoration(
+                              color: context.c.sunken,
+                              borderRadius: BorderRadius.circular(
+                                Radii.control,
+                              ),
+                            ),
+                            child: Text(
+                              context.tr('session_ended'),
+                              style: context.t.bodyMedium,
+                            ),
+                          ),
+                          const SizedBox(height: Gap.xl),
+                        ],
                         if (!_isLogin) ...[
                           TextFormField(
                             autovalidateMode:

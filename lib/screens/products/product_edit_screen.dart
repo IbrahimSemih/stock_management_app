@@ -8,14 +8,13 @@ import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/brand.dart';
 import '../../models/category.dart';
-import '../../models/price_history.dart';
 import '../../models/product.dart';
 import '../../providers/inventory/brand_provider.dart';
 import '../../providers/inventory/category_provider.dart';
 import '../../providers/inventory/product_provider.dart';
 import '../../providers/settings_provider.dart';
-import '../../providers/stock/price_history_provider.dart';
 import '../../providers/stock/stock_history_provider.dart';
+import '../../services/crash_reports.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
 import '../../utils/formatters.dart';
@@ -41,6 +40,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
   final _barcode = TextEditingController();
   final _model = TextEditingController();
   final _stock = TextEditingController(text: '0');
+  final _minStock = TextEditingController();
   final _purchase = TextEditingController();
   final _sale = TextEditingController();
   final _description = TextEditingController();
@@ -53,6 +53,35 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
   /// "Yeni ekle" seçilince artar; seçim kutusu bu değer üzerinde takılı kalmaz.
   int _pickerRun = 0;
 
+  /// Formun açıldığı andaki hali; değişiklik olup olmadığı buna göre anlaşılır.
+  late final Object _initial;
+
+  Object get _values => (
+        _name.text,
+        _barcode.text,
+        _model.text,
+        _stock.text,
+        _minStock.text,
+        _purchase.text,
+        _sale.text,
+        _description.text,
+        _categoryId,
+        _brandId,
+        _imagePath,
+      );
+
+  Future<void> _confirmLeave() async {
+    if (_phase != PressPhase.idle) return; // Kayıt bitince sayfa kapanır.
+    final navigator = Navigator.of(context);
+    final leave = await confirm(
+      context,
+      title: context.tr('unsaved_changes'),
+      message: context.tr('unsaved_changes_desc'),
+      action: context.tr('leave_without_saving'),
+    );
+    if (leave && mounted) navigator.pop();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -60,18 +89,21 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
     final p = _original;
     if (p == null) {
       _barcode.text = widget.barcode ?? '';
+      _initial = _values;
       return;
     }
     _name.text = p.name;
     _barcode.text = p.barcode ?? '';
     _model.text = p.model ?? '';
     _stock.text = '${p.stock}';
+    _minStock.text = '${p.minStock ?? ''}';
     _purchase.text = _priceText(p.purchasePrice);
     _sale.text = _priceText(p.salePrice);
     _description.text = p.description ?? '';
     _categoryId = p.categoryId;
     _brandId = p.brandId;
     _imagePath = p.imagePath;
+    _initial = _values;
   }
 
   String _priceText(double value) {
@@ -88,6 +120,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
       _barcode,
       _model,
       _stock,
+      _minStock,
       _purchase,
       _sale,
       _description,
@@ -117,22 +150,28 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
         maxWidth: 1200,
         imageQuality: 85,
       );
-      if (image == null) return;
-      // Seçici geçici klasöre yazar; görsel kaybolmasın diye kalıcı kopyalanır.
-      final dir = await getApplicationDocumentsDirectory();
-      final target = path.join(
-        dir.path,
-        'product_${DateTime.now().millisecondsSinceEpoch}'
-        '${path.extension(image.path)}',
-      );
-      await File(image.path).copy(target);
-      if (mounted) setState(() => _imagePath = target);
+      if (image != null && mounted) setState(() => _imagePath = image.path);
     } catch (e) {
       debugPrint('Image pick error: $e');
       if (mounted) {
         showMessage(context, context.tr('image_failed'), error: true);
       }
     }
+  }
+
+  /// Seçici geçici klasöre yazar; yeni görsel kaydederken kalıcı klasöre
+  /// kopyalanır. Böylece kaydedilmeyen seçimler telefonda birikmez.
+  Future<String?> _keepImage() async {
+    final picked = _imagePath;
+    if (picked == null || picked == _original?.imagePath) return picked;
+    final dir = await getApplicationDocumentsDirectory();
+    final target = path.join(
+      dir.path,
+      'product_${DateTime.now().millisecondsSinceEpoch}'
+      '${path.extension(picked)}',
+    );
+    await File(picked).copy(target);
+    return target;
   }
 
   Future<void> _scan() async {
@@ -153,8 +192,17 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
       action: context.tr('add'),
     );
     if (name == null) return;
-    final id = await provider.addCategory(Category(name: name));
-    if (mounted) setState(() => _categoryId = id);
+    try {
+      // Aynı adlı kategori varsa ikincisi açılmaz, o seçilir.
+      final id = provider.findByName(name)?.id ??
+          await provider.addCategory(Category(name: name));
+      if (mounted) setState(() => _categoryId = id);
+    } catch (e) {
+      debugPrint('Category save error: $e');
+      if (mounted) {
+        showMessage(context, context.tr('save_failed'), error: true);
+      }
+    }
   }
 
   Future<void> _createBrand() async {
@@ -167,12 +215,13 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
     );
     if (name == null) return;
     try {
-      final id = await provider.addBrand(Brand(name: name));
+      final id = provider.findByName(name)?.id ??
+          await provider.addBrand(Brand(name: name));
       if (mounted) setState(() => _brandId = id);
-    } catch (_) {
-      // Marka adı veritabanında benzersizdir.
+    } catch (e) {
+      debugPrint('Brand save error: $e');
       if (mounted) {
-        showMessage(context, context.tr('name_in_use'), error: true);
+        showMessage(context, context.tr('save_failed'), error: true);
       }
     }
   }
@@ -191,63 +240,42 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
     setState(() => _phase = PressPhase.busy);
 
     final products = context.read<ProductProvider>();
-    final prices = context.read<PriceHistoryProvider>();
     final history = context.read<StockHistoryProvider>();
     final navigator = Navigator.of(context);
-    final adjustNote = context.tr('stock_adjustment');
-    final initialNote = context.tr('initial_stock');
     final old = _original;
     final now = DateTime.now().toIso8601String();
     final stock = int.parse(_stock.text);
     String? optional(TextEditingController c) =>
         c.text.trim().isEmpty ? null : c.text.trim();
 
-    final product = Product(
+    Product build(String? image) => Product(
       id: old?.id,
       name: _name.text.trim(),
       barcode: optional(_barcode),
       categoryId: _categoryId!,
       brandId: _brandId,
       model: optional(_model),
-      // Düzenlemede stok farkı aşağıda bir hareket olarak işlenir.
-      stock: old?.stock ?? stock,
+      stock: stock,
+      minStock: int.tryParse(_minStock.text),
       purchasePrice: parseDecimal(_purchase.text)!,
       salePrice: parseDecimal(_sale.text)!,
-      imagePath: _imagePath,
+      imagePath: image,
       description: optional(_description),
       createdAt: old?.createdAt ?? now,
       updatedAt: now,
     );
 
+    String? kept;
     try {
+      kept = await _keepImage();
+      final product = build(kept);
       if (old == null) {
-        await products.addProduct(product, initialStockNote: initialNote);
+        await products.addProduct(product);
       } else {
         await products.updateProduct(product);
-        final diff = stock - old.stock;
-        if (diff != 0) {
-          await products.changeStock(
-            old.id!,
-            diff.abs(),
-            diff > 0 ? AppConstants.stockTypeIn : AppConstants.stockTypeOut,
-            note: adjustNote,
-          );
-        }
-        if (old.purchasePrice != product.purchasePrice ||
-            old.salePrice != product.salePrice) {
-          await prices.addPriceHistory(
-            PriceHistory(
-              productId: old.id!,
-              oldPurchasePrice: old.purchasePrice,
-              newPurchasePrice: product.purchasePrice,
-              oldSalePrice: old.salePrice,
-              newSalePrice: product.salePrice,
-              date: now,
-            ),
-          );
-        }
       }
-      await history.loadHistory();
+      kept = null; // Artık ürünün görselidir.
+      await history.loadNew();
       if (!mounted) return;
       HapticFeedback.lightImpact();
       setState(() => _phase = PressPhase.done);
@@ -259,7 +287,14 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
       );
       navigator.pop();
     } catch (e, st) {
-      debugPrint('Product save error: $e\n$st');
+      CrashReports.record(e, st);
+      if (kept != null && kept != old?.imagePath) {
+        try {
+          await File(kept).delete();
+        } catch (e) {
+          debugPrint('Photo cleanup error: $e');
+        }
+      }
       if (!mounted) return;
       setState(() => _phase = PressPhase.idle);
       showMessage(context, context.tr('save_failed'), error: true);
@@ -270,7 +305,9 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
   Widget build(BuildContext context) {
     final categories = context.watch<CategoryProvider>().categories;
     final brands = context.watch<BrandProvider>().brands;
-    final symbol = context.watch<SettingsProvider>().currencySymbol;
+    final settings = context.watch<SettingsProvider>();
+    final symbol = settings.currencySymbol;
+    final general = settings.lowStockThreshold;
     final isNew = _original == null;
     const space = SizedBox(height: Gap.l);
 
@@ -279,7 +316,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
         ? context.tr('enter_valid_price')
         : null;
 
-    return Scaffold(
+    final page = Scaffold(
       appBar: AppBar(
         title: Text(context.tr(isNew ? 'add_product' : 'edit_product')),
       ),
@@ -479,6 +516,24 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
               space,
               TextFormField(
                 autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+                controller: _minStock,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: context.tr('product_threshold'),
+                  suffixText: context.tr('piece'),
+                  helperText: context
+                      .tr('product_threshold_hint')
+                      .replaceAll('{n}', '$general'),
+                  helperMaxLines: 2,
+                ),
+                validator: (v) => (v ?? '').isEmpty || int.tryParse(v!) != null
+                    ? null
+                    : context.tr('enter_valid_quantity'),
+              ),
+              space,
+              TextFormField(
+                autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                 controller: _description,
                 minLines: 3,
                 maxLines: 6,
@@ -492,6 +547,27 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
           ),
         ),
       ),
+    );
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        _name,
+        _barcode,
+        _model,
+        _stock,
+        _minStock,
+        _purchase,
+        _sale,
+        _description,
+      ]),
+      builder: (context, child) => PopScope(
+        canPop: _phase == PressPhase.idle && _values == _initial,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _confirmLeave();
+        },
+        child: child!,
+      ),
+      child: page,
     );
   }
 

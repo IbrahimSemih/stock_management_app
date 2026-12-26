@@ -7,7 +7,7 @@ import '../../providers/inventory/brand_provider.dart';
 import '../../providers/inventory/category_provider.dart';
 import '../../providers/inventory/product_provider.dart';
 import '../../providers/settings_provider.dart';
-import '../../providers/stock/price_history_provider.dart';
+import '../../services/inventory_repository.dart';
 import '../../providers/stock/stock_history_provider.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
@@ -28,7 +28,7 @@ class ProductDetailScreen extends StatelessWidget {
     final product = context.watch<ProductProvider>().findById(productId);
     context.watch<CategoryProvider>();
     context.watch<BrandProvider>();
-    final threshold = context.watch<SettingsProvider>().lowStockThreshold;
+    final general = context.watch<SettingsProvider>().lowStockThreshold;
     final history = context
         .watch<StockHistoryProvider>()
         .history
@@ -45,6 +45,7 @@ class ProductDetailScreen extends StatelessWidget {
       );
     }
 
+    final threshold = thresholdOf(product, general);
     return Scaffold(
       appBar: AppBar(
         actions: [
@@ -365,8 +366,8 @@ class _PriceChangesState extends State<_PriceChanges> {
   late Future<List<PriceHistory>> _future = _load();
 
   Future<List<PriceHistory>> _load() => context
-      .read<PriceHistoryProvider>()
-      .getHistoryByProduct(widget.product.id!);
+      .read<InventoryRepository>()
+      .priceHistory(widget.product.id!);
 
   @override
   void didUpdateWidget(_PriceChanges old) {

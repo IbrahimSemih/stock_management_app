@@ -66,12 +66,16 @@ class _BarcodeScanScreenState extends State<BarcodeScanScreen> {
   }
 
   Future<void> _manual() async {
+    if (_busy) return;
+    // Pencere açıkken kamera okursa tarayıcı yerine pencere kapanırdı.
+    _busy = true;
     final code = await promptText(
       context,
       title: context.tr('enter_barcode'),
       label: context.tr('barcode'),
       action: context.tr(widget.pickOnly ? 'use_code' : 'search'),
     );
+    _busy = false;
     if (code != null && mounted) await _handle(code);
   }
 
@@ -123,7 +127,7 @@ class _BarcodeScanScreenState extends State<BarcodeScanScreen> {
                     ),
                   ),
                 ),
-                overlayBuilder: (_, __) => const Center(child: ScanFrame()),
+                overlayBuilder: (_, _) => const Center(child: ScanFrame()),
               ),
             ),
             SafeArea(

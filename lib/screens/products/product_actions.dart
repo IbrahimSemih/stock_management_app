@@ -95,7 +95,7 @@ Future<bool> deleteProduct(BuildContext context, Product product) async {
   if (!ok || !context.mounted) return false;
   final history = context.read<StockHistoryProvider>();
   await context.read<ProductProvider>().deleteProduct(product.id!);
-  await history.loadHistory();
+  await history.loadNew();
   if (context.mounted) showMessage(context, context.tr('product_deleted'));
   return true;
 }

@@ -398,7 +398,7 @@ class _Phase extends StatelessWidget {
           tween: Tween(begin: 0, end: 1),
           duration: const Duration(milliseconds: 260),
           curve: Motion.curve,
-          builder: (_, t, __) => CustomPaint(
+          builder: (_, t, _) => CustomPaint(
             size: const Size.square(24),
             painter: _CheckPainter(t, color),
           ),

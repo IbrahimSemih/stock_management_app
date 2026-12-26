@@ -1,17 +1,19 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/inventory/brand_provider.dart';
-import '../../providers/inventory/category_provider.dart';
 import '../../providers/inventory/product_provider.dart';
+import '../../providers/reminder_provider.dart';
 import '../../providers/settings_provider.dart';
-import '../../providers/stock/stock_history_provider.dart';
 import '../../providers/sync_provider.dart';
-import '../../services/db_helper.dart';
+import '../../services/inventory_repository.dart';
+import '../../services/backup_service.dart';
+import '../../services/crash_reports.dart';
 import '../../services/export_service.dart';
+import '../../services/sync_service.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
 import '../../utils/formatters.dart';
@@ -113,22 +115,141 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _sync() async {
+  Future<void> _setReminder(bool on) async {
+    if (!on) {
+      return context.read<SettingsProvider>().setReminderEnabled(false);
+    }
+    var allowed = false;
+    try {
+      allowed = await context.read<ReminderProvider>().enable();
+    } catch (e) {
+      debugPrint('Reminder permission error: $e');
+    }
+    if (!allowed && mounted) {
+      showMessage(context, context.tr('reminder_not_allowed'), error: true);
+    }
+  }
+
+  Future<void> _pickReminderTime(SettingsProvider s) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: s.reminderMinutes ~/ 60,
+        minute: s.reminderMinutes % 60,
+      ),
+    );
+    if (picked == null) return;
+    await s.setReminderMinutes(picked.hour * 60 + picked.minute);
+  }
+
+  String? _version;
+  bool _reports = true;
+
+  @override
+  void initState() {
+    super.initState();
+    CrashReports.isEnabled().then((on) {
+      if (mounted) setState(() => _reports = on);
+    });
+    PackageInfo.fromPlatform().then((info) {
+      if (mounted) setState(() => _version = info.version);
+    }, onError: (Object e) => debugPrint('Version error: $e'));
+  }
+
+  Future<void> _setReports(bool on) async {
+    setState(() => _reports = on);
+    try {
+      await CrashReports.setEnabled(on);
+    } catch (e) {
+      debugPrint('Crash report setting error: $e');
+    }
+  }
+
+  String? get _uid => context.read<AuthProvider>().user?.uid;
+
+  /// "12 ürün, 24 Ara 2026, 10:30"
+  String _describe(CloudCopy copy) => [
+        '${context.number(copy.products)} ${context.tr('product_count_unit')}',
+        if (copy.time != null) context.dateTime(copy.time!.toIso8601String()),
+      ].join(', ');
+
+  Future<void> _sync({bool overwrite = false}) async {
     final sync = context.read<SyncProvider>();
-    await loadAllData(context);
-    if (!mounted) return;
-    final ok = await sync.syncToCloud(
-      products: context.read<ProductProvider>().products,
-      categories: context.read<CategoryProvider>().categories,
-      brands: context.read<BrandProvider>().brands,
-      stockHistory: context.read<StockHistoryProvider>().history,
+    CloudCopy? other;
+    await _run(() async {
+      try {
+        await sync.upload(overwrite: overwrite);
+        if (mounted) showMessage(context, context.tr('sync_success'));
+      } on CloudConflict catch (e) {
+        other = e.copy;
+      }
+    }, 'sync_failed');
+    if (other != null && mounted) await _resolveConflict(other!);
+  }
+
+  /// Buluttaki kopya bu cihazdan değilse hangisinin kalacağını sorar.
+  Future<void> _resolveConflict(CloudCopy copy) async {
+    final local = context.read<ProductProvider>().products.length;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(context.tr('cloud_conflict')),
+        content: Text(
+          context
+              .tr('cloud_conflict_desc')
+              .replaceAll('{cloud}', _describe(copy))
+              .replaceAll(
+                '{local}',
+                '$local ${context.tr('product_count_unit')}',
+              ),
+        ),
+        actionsOverflowButtonSpacing: Gap.xs,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(context.tr('cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'restore'),
+            child: Text(context.tr('cloud_use_copy')),
+          ),
+          PressButton(
+            tone: PressTone.danger,
+            onPressed: () => Navigator.pop(ctx, 'overwrite'),
+            label: context.tr('cloud_overwrite'),
+          ),
+        ],
+      ),
     );
     if (!mounted) return;
-    showMessage(
-      context,
-      context.tr(ok ? 'sync_success' : 'sync_failed'),
-      error: !ok,
-    );
+    if (choice == 'overwrite') await _sync(overwrite: true);
+    if (choice == 'restore') await _restoreCloud();
+  }
+
+  Future<void> _restoreCloud() async {
+    final sync = context.read<SyncProvider>();
+    await _run(() async {
+      final copy = await sync.peek();
+      if (!mounted) return;
+      if (copy == null) {
+        return showMessage(context, context.tr('no_cloud_copy'), error: true);
+      }
+      final ok = await confirm(
+        context,
+        title: context.tr('cloud_restore'),
+        message: '${context.tr('cloud_restore_warning')}\n\n'
+            '${context.tr('enable_sync')}: ${_describe(copy)}',
+        action: context.tr('restore'),
+      );
+      if (!ok) return;
+      final done = await sync.restore();
+      if (!mounted) return;
+      if (!done) {
+        return showMessage(context, context.tr('no_cloud_copy'), error: true);
+      }
+      await loadAllData(context);
+      if (mounted) showMessage(context, context.tr('database_restored'));
+    }, 'cloud_restore_failed');
   }
 
   Future<void> _run(Future<void> Function() job, String failKey) async {
@@ -143,35 +264,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _backup() => _run(
-        () async =>
-            ExportService.shareFile(await ExportService.backupDatabase()),
-        'backup_failed',
-      );
+  Future<void> _backup() async {
+    final uid = _uid;
+    if (uid == null) return;
+    await _run(
+      () async => ExportService.shareFile(await BackupService.create(uid)),
+      'backup_failed',
+    );
+  }
 
   Future<void> _restore() async {
-    // .db için standart bir dosya türü olmadığından tüm dosyalar gösterilir.
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.any,
-      withData: true,
-    );
-    final file = result?.files.single;
-    if (file == null || !mounted) return;
-    if (!ExportService.isDatabase(file.bytes)) {
-      return showMessage(context, context.tr('select_db_file'), error: true);
-    }
-    final ok = await confirm(
-      context,
-      title: context.tr('restore_database'),
-      message: context.tr('restore_warning'),
-      action: context.tr('restore'),
-    );
-    if (!ok) return;
+    final uid = _uid;
+    // Yedekler için standart bir dosya türü olmadığından tümü gösterilir.
+    final path = (await FilePicker.pickFile())?.path;
+    if (path == null || uid == null || !mounted) return;
     await _run(() async {
-      await ExportService.restoreDatabaseFromBytes(file.bytes!);
-      if (!mounted) return;
-      await loadAllData(context);
-      if (mounted) showMessage(context, context.tr('database_restored'));
+      final Backup backup;
+      try {
+        backup = await BackupService.open(path, uid);
+      } on FormatException catch (e) {
+        debugPrint('Backup rejected: $e');
+        if (mounted) {
+          showMessage(context, context.tr('select_db_file'), error: true);
+        }
+        return;
+      }
+      try {
+        if (!mounted) return;
+        final ok = await confirm(
+          context,
+          title: context.tr('restore_database'),
+          message: [
+            context.tr('restore_warning'),
+            '${context.tr('backup_contents')}: '
+                '${context.number(backup.data.productCount)} '
+                '${context.tr('product_count_unit')}',
+            if (backup.fromOtherAccount) context.tr('restore_other_account'),
+          ].join('\n\n'),
+          action: context.tr('restore'),
+        );
+        if (!ok) return;
+        await SyncService.forgetCopy(uid);
+        await BackupService.restore(backup, uid);
+        if (!mounted) return;
+        await context.read<SyncProvider>().markChanged();
+        if (!mounted) return;
+        await loadAllData(context);
+        if (mounted) showMessage(context, context.tr('database_restored'));
+      } finally {
+        await backup.dispose();
+      }
     }, 'restore_failed');
   }
 
@@ -183,22 +325,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
       action: context.tr('delete'),
     );
     if (!ok || !mounted) return;
-    final uid = context.read<AuthProvider>().user?.uid;
+    final uid = _uid;
+    if (uid == null) return;
     await _run(() async {
-      await DBHelper.instance.clearUserData(uid);
+      final repository = context.read<InventoryRepository>();
+      await SyncService.forgetCopy(uid);
+      await repository.clear();
       if (!mounted) return;
-      clearAllData(context);
-      showMessage(context, context.tr('data_cleared'));
+      await loadAllData(context);
+      if (mounted) showMessage(context, context.tr('data_cleared'));
     }, 'error_generic');
   }
 
   /// Çıkış cihazdaki verileri sildiği için önce yedek almayı önerir.
   Future<void> _logout() async {
+    final sync = context.read<SyncProvider>();
+    if (sync.hasPending) await _run(sync.flush, 'sync_failed');
+    if (!mounted) return;
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(context.tr('logout')),
-        content: Text(context.tr('logout_data_warning')),
+        content: Text(
+          [
+            context.tr('logout_data_warning'),
+            if (sync.hasPending) context.tr('logout_pending_warning'),
+          ].join('\n\n'),
+        ),
         actionsOverflowButtonSpacing: Gap.xs,
         actions: [
           TextButton(
@@ -223,8 +376,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) await _logout();
       return;
     }
-    await context.read<AuthProvider>().signOut();
+    final auth = context.read<AuthProvider>();
+    final ok = await auth.signOut();
     if (!mounted) return;
+    if (!ok) showMessage(context, context.tr('error_logout'), error: true);
+    if (auth.user != null) return;
     clearAllData(context);
     Navigator.pushNamedAndRemoveUntil(
       context,
@@ -301,6 +457,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onChanged: s.setNotificationsEnabled,
                 ),
               ),
+              ActionRow(
+                icon: Icons.alarm,
+                title: context.tr('daily_reminder'),
+                subtitle: context.tr('daily_reminder_desc'),
+                onTap: () => _setReminder(!s.reminderEnabled),
+                trailing: Switch(
+                  value: s.reminderEnabled,
+                  onChanged: _setReminder,
+                ),
+              ),
+              if (s.reminderEnabled)
+                ActionRow(
+                  icon: Icons.schedule,
+                  title: context.tr('reminder_time'),
+                  subtitle: context.tr('reminder_time_desc'),
+                  value: context.clock(
+                    DateTime(2026, 1, 1, 0, s.reminderMinutes),
+                  ),
+                  onTap: () => _pickReminderTime(s),
+                ),
             ], indent: 54),
             SectionTitle(context.tr('appearance')),
             Panel.rows([
@@ -327,6 +503,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             SectionTitle(context.tr('data_management')),
             Panel.rows([
               if (user != null) ..._syncRows(),
+              ActionRow(
+                icon: Icons.playlist_add,
+                title: context.tr('import_products'),
+                subtitle: context.tr('import_products_desc'),
+                onTap: () => Navigator.pushNamed(
+                  context,
+                  AppConstants.routeProductImport,
+                ),
+              ),
               ActionRow(
                 icon: Icons.save_alt,
                 title: context.tr('backup_database'),
@@ -359,9 +544,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onTap: () => _open(AppConstants.termsOfServiceUrl),
               ),
               ActionRow(
+                icon: Icons.bug_report_outlined,
+                title: context.tr('crash_reports'),
+                subtitle: context.tr('crash_reports_desc'),
+                onTap: () => _setReports(!_reports),
+                trailing: Switch(value: _reports, onChanged: _setReports),
+              ),
+              ActionRow(
                 icon: Icons.info_outline,
                 title: context.tr('version'),
-                value: AppConstants.appVersion,
+                value: _version,
               ),
             ], indent: 54),
             const SizedBox(height: Gap.xl),
@@ -382,7 +574,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<Widget> _syncRows() {
     final sync = context.watch<SyncProvider>();
     Future<void> toggle(bool on) async {
-      if (await sync.toggleSync(on) && on && mounted) await _sync();
+      await sync.setEnabled(on);
+      if (on && mounted) await _sync();
     }
 
     return [
@@ -397,10 +590,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ActionRow(
           icon: Icons.sync,
           title: context.tr('sync_now'),
-          subtitle: sync.lastSyncTime == null
-              ? context.tr('never_synced')
-              : '${context.tr('last_sync')}: '
-                  '${context.dateTime(sync.lastSyncTime!.toIso8601String())}',
+          subtitle: sync.needsDecision
+              ? context.tr('cloud_needs_decision')
+              : [
+                  if (sync.hasPending) context.tr('cloud_pending'),
+                  sync.lastSyncTime == null
+                      ? context.tr('never_synced')
+                      : '${context.tr('last_sync')}: '
+                          '${context.dateTime(sync.lastSyncTime!.toIso8601String())}',
+                ].join('\n'),
           onTap: sync.isSyncing ? null : _sync,
           trailing: sync.isSyncing
               ? const SizedBox.square(
@@ -409,6 +607,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 )
               : null,
         ),
+      ActionRow(
+        icon: Icons.cloud_download_outlined,
+        title: context.tr('cloud_restore'),
+        subtitle: context.tr('cloud_restore_desc'),
+        onTap: sync.isSyncing ? null : _restoreCloud,
+      ),
     ];
   }
 }

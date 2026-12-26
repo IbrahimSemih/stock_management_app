@@ -9,6 +9,7 @@ plugins {
 
     // Firebase / Google Services
     id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
 }
 
 // ============================================
@@ -34,10 +35,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
-    }
-
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_11.toString()
+        // Bildirim paketi eski Android sürümlerinde bunu gerektirir.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     // ============================================
@@ -71,6 +70,12 @@ android {
                 signingConfigs.getByName("debug")
             }
 
+            // Derleme internet istemesin ve dışarı dosya göndermesin. Dart hata
+            // konumları bu dosya olmadan da okunur.
+            configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
+                mappingFileUploadEnabled = false
+            }
+
             // Kod küçültme ve obfuscation
             isMinifyEnabled = true
             isShrinkResources = true
@@ -87,6 +92,16 @@ android {
             isShrinkResources = false
         }
     }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
+    }
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 
 flutter {

@@ -6,12 +6,15 @@ import '../../models/product.dart';
 import '../../providers/inventory/product_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/stock/stock_history_provider.dart';
+import '../../services/crash_reports.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/constants.dart';
 import '../../utils/formatters.dart';
+import '../../utils/movement_reason.dart';
 import '../../utils/stock_stats.dart';
 import '../../widgets/data_rows.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/movement_sheet.dart';
 import '../../widgets/ui.dart';
 import '../../widgets/press_button.dart';
 
@@ -29,7 +32,7 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
   final _note = TextEditingController();
   late int? _productId = widget.productId;
   late String _type = widget.type;
-  String? _reason;
+  MovementReason? _reason;
   DateTime _date = DateTime.now();
   PressPhase _phase = PressPhase.idle;
 
@@ -97,19 +100,17 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
     final products = context.read<ProductProvider>();
     final history = context.read<StockHistoryProvider>();
     final navigator = Navigator.of(context);
-    final note = [
-      if (_reason != null) context.tr(_reason!),
-      if (_note.text.trim().isNotEmpty) _note.text.trim(),
-    ].join(' – ');
+    final note = _note.text.trim();
     try {
-      await products.changeStock(
+      final movement = await products.changeStock(
         product.id!,
         _value,
         _type,
+        reason: _reason,
         note: note.isEmpty ? null : note,
         date: _date,
       );
-      await history.loadHistory();
+      await history.loadNew();
       if (!mounted) return;
       HapticFeedback.lightImpact();
       setState(() => _phase = PressPhase.done);
@@ -119,10 +120,12 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
       showMessage(
         context,
         '${product.name}: ${context.tr('new_stock')} $after',
+        action: context.tr('undo'),
+        onAction: movementUndo(context, movement),
       );
       navigator.pop();
-    } catch (e) {
-      debugPrint('Stock entry error: $e');
+    } catch (e, st) {
+      CrashReports.record(e, st);
       if (!mounted) return;
       setState(() {
         _phase = PressPhase.idle;
@@ -141,12 +144,16 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
     final short = product != null && !_isIn && _value > stock;
     final ready = product != null && _value > 0 && !short;
     final reasons = _isIn
-        ? const ['reason_purchase', 'reason_return', 'reason_count']
+        ? const [
+            MovementReason.purchase,
+            MovementReason.customerReturn,
+            MovementReason.count,
+          ]
         : const [
-            'reason_sale',
-            'reason_waste',
-            'reason_supplier_return',
-            'reason_count',
+            MovementReason.sale,
+            MovementReason.waste,
+            MovementReason.supplierReturn,
+            MovementReason.count,
           ];
 
     return Scaffold(
@@ -270,6 +277,7 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
                     child: _Outcome(
                       before: stock,
                       after: stock + (_isIn ? _value : -_value),
+                      threshold: product.minStock,
                     ),
                   ),
           ),
@@ -279,7 +287,7 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
             children: [
               for (final r in reasons)
                 PressScale(child: ChoiceChip(
-                  label: Text(context.tr(r)),
+                  label: Text(context.tr(r.labelKey)),
                   selected: _reason == r,
                   onSelected: (on) => setState(() => _reason = on ? r : null),
                 )),
@@ -423,13 +431,20 @@ class _AmountFieldState extends State<_AmountField>
 /// Kaydetmeden önce stoğun nasıl değişeceğini gösterir.
 class _Outcome extends StatelessWidget {
   final int before, after;
-  const _Outcome({required this.before, required this.after});
+
+  /// Ürüne özel eşik.
+  final int? threshold;
+  const _Outcome({
+    required this.before,
+    required this.after,
+    required this.threshold,
+  });
 
   @override
   Widget build(BuildContext context) {
     final level = stockLevel(
       after,
-      context.watch<SettingsProvider>().lowStockThreshold,
+      threshold ?? context.watch<SettingsProvider>().lowStockThreshold,
     );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: Gap.l, vertical: Gap.m),
@@ -505,7 +520,7 @@ class _ProductPickerState extends State<_ProductPicker> {
                   )
                 : ListView.separated(
                     itemCount: list.length,
-                    separatorBuilder: (_, __) => const Divider(indent: 72),
+                    separatorBuilder: (_, _) => const Divider(indent: 72),
                     itemBuilder: (_, i) => ProductRow(
                       list[i],
                       onTap: () => Navigator.pop(context, list[i].id),
